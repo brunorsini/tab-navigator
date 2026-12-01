@@ -74,7 +74,7 @@ export async function checkRelease() {
     'favicon',
   ]);
   assert.deepEqual(manifest.optional_permissions, ['bookmarks']);
-  assert.deepEqual(manifest.optional_host_permissions, ['http://*/*', 'https://*/*']);
+  assert.deepEqual(manifest.optional_host_permissions, ['http://*/*', 'https://*/*', '<all_urls>']);
   assert(manifest.content_security_policy.extension_pages.includes("connect-src 'none'"));
   assert(manifest.content_security_policy.extension_pages.includes("script-src 'self'"));
   assert.equal(manifest.action.default_popup, `popup.html?ui=${manifest.version}`);
@@ -122,10 +122,14 @@ export async function checkRelease() {
       );
     }
     if (file.endsWith('.html')) {
+      const localIds = new Set(
+        Array.from(text.matchAll(/\sid\s*=\s*(["'])([\w-]+)\1/g), (match) => '#' + match[2]),
+      );
       for (const [, tag, attributes] of text.matchAll(/<([a-z][\w-]*)\b([^>]*)>/gi)) {
         for (const [, attribute, , reference] of attributes.matchAll(
           /\s(src|href)\s*=\s*(["'])(.*?)\2/gi,
         )) {
+          if (tag === 'use' && attribute === 'href' && localIds.has(reference)) continue;
           if (
             file === 'options.html' &&
             tag === 'a' &&

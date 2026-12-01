@@ -15,7 +15,7 @@
           <img class="brand-icon" src="icons/256.png" alt="" />Tab Navigator
         </div>
         <span class="version"
-          >VERSION 1.7.0 ·
+          >VERSION 1.10.3 ·
           <a
             class="notice-link"
             href="https://github.com/brunorsini/tab-navigator"
@@ -32,9 +32,21 @@
       </p>
       <p>
         <a class="notice-link" href="tour.html" target="_blank" rel="noopener"
-          >Watch the sailor’s 41-second tour ↗</a
+          >Watch the sailor’s tour ↗</a
         >
       </p>
+      <section class="settings-card">
+        <div class="card-heading">
+          <h2>Tab organization</h2>
+          <a class="notice-link" href="organize.html" target="_blank" rel="noopener"
+            >Organize tabs ↗</a
+          >
+        </div>
+        <p class="card-note">
+          Explore tabs by topic, site, or age. Review duplicates, bookmark pages, or close a
+          selection.
+        </p>
+      </section>
       <section class="settings-card" aria-labelledby="keyboard-heading">
         <div class="card-heading">
           <h2 id="keyboard-heading">Keyboard shortcuts</h2>
@@ -58,6 +70,43 @@
       </section>
       <section class="settings-card" aria-labelledby="search-heading">
         <div class="card-heading"><h2 id="search-heading">Make it yours</h2></div>
+        <label class="settings-row" for="tab-previews">
+          <div>
+            <span class="setting-name">Show tab previews</span>
+            <p class="setting-description" id="tab-previews-description">
+              Show a small screenshot beside each tab you visit. Previews can include private
+              content. They stay on this device for this Chrome session. Chrome will ask for access
+              to all websites.
+            </p>
+          </div>
+          <input
+            id="tab-previews"
+            class="toggle"
+            type="checkbox"
+            aria-describedby="tab-previews-description"
+            disabled
+          />
+        </label>
+        <details class="preview-options">
+          <summary>Manage preview privacy</summary>
+          <label class="setting-name" for="preview-exclusions">Skip previews on these sites</label>
+          <p class="setting-description" id="preview-exclusions-help">
+            Enter one domain per line. Each entry includes its subdomains. Saving the list removes
+            existing previews for those sites.
+          </p>
+          <textarea
+            id="preview-exclusions"
+            rows="3"
+            spellcheck="false"
+            autocapitalize="none"
+            placeholder="mail.example.com"
+            aria-describedby="preview-exclusions-help"
+          ></textarea>
+          <div class="preview-option-actions">
+            <button id="save-preview-exclusions" class="subtle-button" disabled>Save sites</button>
+            <button id="clear-tab-previews" class="text-button" disabled>Clear all previews</button>
+          </div>
+        </details>
         <label class="settings-row"
           ><div>
             <span class="setting-name">Search page text</span>
@@ -115,10 +164,11 @@
           <path d="m8 12 3 3 5-6" />
         </svg>
         <div>
-          <strong>Fast by design. Private by default.</strong><br />No accounts, analytics, AI
-          downloads, or remote search requests. Everything is searched on your device. Incognito is
-          excluded. Page-text search skips form fields and editable areas; other page text may
-          contain personal information.
+          <strong>Fast by design. Private by default.</strong><br />Search runs without accounts,
+          analytics, or remote requests. The optional bookmark organizer can download Chrome’s
+          on-device model. Everything is searched on your device. Incognito is excluded. Page-text
+          search skips form fields and editable areas; other page text may contain personal
+          information.
         </div>
       </div>
       <p id="status" class="settings-status" role="status" aria-live="polite"></p>

@@ -142,17 +142,41 @@ test('headings have separate offsets and virtual scrolling reaches every result'
   const results = groupResults(rank(items, 'acme'), 'acme', true),
     layout = resultLayout(results);
   assert.equal(layout.height, 2500 * ROW_HEIGHT + 2 * HEADING_HEIGHT);
-  assert.equal(layout.tops[0], HEADING_HEIGHT);
-  assert.equal(layout.tops[1250], 1250 * ROW_HEIGHT + 2 * HEADING_HEIGHT);
+  assert.equal(layout.rows[0].top, HEADING_HEIGHT);
+  assert.equal(layout.rows[1250].top, 1250 * ROW_HEIGHT + 2 * HEADING_HEIGHT);
   assert.deepEqual(
     layout.entries.filter((e) => e.type === 'heading').map((e) => e.count),
     [1250, 1250],
   );
   for (const index of [0, 5, 1249, 1250, 2499]) {
-    const { start, end } = visibleRange(layout, layout.tops[index], 350);
+    const { start, end } = visibleRange(layout, layout.rows[index].top, 350);
     assert(layout.entries.slice(start, end).some((e) => e.index === index));
     assert(end - start < 15);
   }
   assert.deepEqual(visibleRange(resultLayout([]), 0, 350), { start: 0, end: 0 });
   console.log(`Rank, group and lay out 2,500 matches: ${(performance.now() - start).toFixed(1)}ms`);
+});
+
+test('the opening view separates the current page without adding a keyboard stop', () => {
+  const items = [
+    tab(1, 'Here', 'https://here.example'),
+    tab(2, 'Previous', 'https://prev.example'),
+  ];
+  const options = { recent: true, currentId: 1 };
+  const layout = resultLayout(items, options);
+  assert.deepEqual(
+    layout.entries.map((entry) => entry.type),
+    ['result', 'destinations', 'result'],
+  );
+  assert.deepEqual(
+    layout.rows.map((row) => row.index),
+    [0, 1],
+  );
+  assert.equal(layout.rows[1].scrollTop, layout.rows[0].height);
+  assert.equal(layout.rows[1].top, layout.rows[0].height + HEADING_HEIGHT);
+  assert.equal(layout.rows[1].top + layout.rows[1].height, layout.height);
+  assert.equal(resultLayout(items.slice(0, 1), options).entries.length, 1);
+  const switched = resultLayout(items, { recent: true, currentId: 2 });
+  assert.equal(switched.hasOrigin, false);
+  assert.equal(switched.rows[1].height, layout.rows[1].height);
 });

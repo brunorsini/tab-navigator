@@ -32,7 +32,7 @@ try {
     route.fulfill({
       contentType: 'text/html',
       body:
-        '<!doctype html><title>Context test</title><meta name="description" content="A tiny test page"><main><h1>Searchable heading</h1><p>emerald mongoose</p><input value="secret-input-token"><div contenteditable>secret-editable-token</div><div hidden>secret-hidden-token</div><p>' +
+        '<!doctype html><title>Context test</title><meta name="description" data-relay-private content="private-meta-token"><main><h1>Searchable <em>heading</em><span data-relay-private>private-heading-token</span><span aria-hidden="true">hidden-heading-token</span><span contenteditable>editable-heading-token</span><textarea>private-draft-token</textarea></h1><p>emerald mongoose</p><input value="secret-input-token"><div contenteditable>secret-editable-token</div><div hidden>secret-hidden-token</div><p>' +
         'A long article about football. '.repeat(3000) +
         '</p><p>The ultramarine final-whistle appears at the end.</p></main>',
     }),
@@ -52,8 +52,19 @@ try {
     async () => (await entries()).some((item) => item.text.includes('emerald mongoose')),
     'page excerpt',
   );
-  const captured = JSON.stringify(await entries());
-  for (const secret of ['secret-input-token', 'secret-editable-token', 'secret-hidden-token'])
+  const [excerpt] = await entries();
+  assert.equal(excerpt.headings, 'Searchable heading');
+  const captured = JSON.stringify(excerpt);
+  for (const secret of [
+    'secret-input-token',
+    'secret-editable-token',
+    'secret-hidden-token',
+    'private-heading-token',
+    'hidden-heading-token',
+    'editable-heading-token',
+    'private-draft-token',
+    'private-meta-token',
+  ])
     assert(!captured.includes(secret));
   console.log(
     '✓ Opt-in capture indexes page context and excludes form, editable, and hidden content',

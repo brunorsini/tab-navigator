@@ -22,7 +22,12 @@ export function reconcile(saved = {}, tabs, now = Date.now()) {
     saved.cycle && now - saved.cycle.at < 1800
       ? { ...saved.cycle, ids: saved.cycle.ids.filter((id) => live.has(id)) }
       : null;
-  return { order, seen, created, cycle: cycle?.ids.length > 1 ? cycle : null };
+  const organizerReturns = Object.fromEntries(
+    Object.entries(saved.organizerReturns || {}).filter(
+      ([visited, workspace]) => live.has(Number(visited)) && live.has(workspace),
+    ),
+  );
+  return { order, seen, created, organizerReturns, cycle: cycle?.ids.length > 1 ? cycle : null };
 }
 
 export function touch(state, id, now = Date.now(), preserveCycle = false) {

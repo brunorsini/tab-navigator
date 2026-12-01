@@ -1,40 +1,32 @@
-# Tab Navigator Chrome Web Store submission draft
+# Chrome Web Store listing and submission
 
-Publisher worksheet for the Chrome Web Store draft. The public contact address is support@orsini.org.
+Store copy, permission explanations, and reviewer instructions for Tab Navigator.
 
 ## Listing
 
 - Name: **Tab Navigator**
-- Version: **1.7.0**
+- Version: **1.10.3**
 - Category suggestion: **Functionality & UI**
 - Language: **English**
 - Minimum Chrome version: **127**
-- Single purpose: Find, switch, and organize browser tabs from one local search interface, with optional browsing-history search.
+- Single purpose: Help people find and manage their browser tabs, including returning to a previously visited page.
 - Short description (manifest): Find the right tab instantly. Search tabs and history, jump to your last tab, and cycle through recent tabs. All on your device.
 - Homepage: https://github.com/brunorsini/tab-navigator
 - Support URL: https://github.com/brunorsini/tab-navigator/issues
 - Public contact email: **support@orsini.org**
 - Privacy URL: https://github.com/brunorsini/tab-navigator/blob/main/PRIVACY.md
-- Price: free; no purchases or subscriptions.
+- Price: free.
 - Remote code: **No**. All executable code is bundled.
 
-## Detailed description draft
+## Detailed description
 
-Your tabs, a few keystrokes away.
+Find an open tab by typing part of its title, address, or Chrome tab group. Press Enter to switch. You can also jump back to the last tab with a shortcut or cycle through recent tabs. Turn on History in the search bar to include previously visited pages.
 
-Tab Navigator brings a focused search palette to Chrome. Start with recent tabs, most recently used first. Type a title, URL, or tab group and press Enter to jump straight to the result. Exact matches come first, with accent-insensitive matching and tolerance for small typos. Every opening starts with tabs only; enable History to search the same query in browsing history, and disable Tabs if you want history alone. An empty query never shows unrelated browsing history.
+When it’s time to clean up, open Organize tabs. Its tab map shows what’s open by topic, site, or time since last use. Pick a slice to work through just those tabs. For example, open google.com and choose Google Search to clear search results while keeping Photos and Gmail open. Check individual pages or Shift-click a range. You can bookmark the selection in a folder you choose, close it, or do both.
 
-Among clearly relevant title and website matches, recently used tabs come first. Group search results by domain to keep a website and its subdomains together. Exact matches stay above the groups, and results stay steady until you reopen search or change the query or filters.
+Repeated addresses are marked. Keep one copy per page and close the extras, or review the copies to choose which ones stay. Each close has a one-minute Undo. Restoring reopens the saved address. Unsaved edits can be lost when a tab closes.
 
-Jump to your last tab and back again with one shortcut. Cycle through your recently used tabs in either direction, across windows or just within the current window. Customize all shortcuts in Chrome.
-
-See the complete matching tab count, select all matches, and close immediately, add to a tab group, or save to a bookmark folder. Each close has its own Restore button for one minute, with a visual countdown. A hover × closes individual search-result tabs the same way. Pair two compatible tabs in Chrome's native split view on Chrome 155 or newer. Bookmark access is optional and requested when used. The selection is saved before the permission dialog and resumed in a dedicated page. Review duplicate addresses with clear Keep/Close choices; possible unsaved input and unchecked pages stay open by default in duplicate cleanup. Restore reopens saved addresses, not unsaved page contents.
-
-Choose Chartroom for warm paper and teal, Midnight Blue for ink and brass, or use the light, dark, or system setting. Enable optional page-text search to find words in descriptions, headings, and loaded text from open websites. Local indexing runs in short idle slices with fixed processing and cache limits. It does not index PDFs, image text, or video transcripts. Clear titles, URLs, and matching text keep the interface light without thumbnails.
-
-Everything is searched on your device. No accounts, analytics, remote search requests, or AI downloads. Page-text search requires optional website access. Tab Navigator does not run in incognito.
-
-Chrome does not directly allow extension shortcuts that use Tab. A tool such as Keyboard Maestro can translate your preferred keys into the extension's accepted shortcuts. Tab Navigator previews a fixed recent-tab list and confirms on Enter and does not replace the operating system's app switcher. Its source is licensed under MIT.
+Search runs on your device. Tab Navigator reads open-tab titles and addresses and uses recent tab activity to order results. History is searched only when you turn it on for a query. Two optional settings let you search loaded page text or see screenshot previews of pages you visit. Previews can include anything visible on the page. You can clear them or exclude sites in Settings. Both features ask for website access, and their data stays in Chrome. There are no accounts, ads, or analytics.
 
 ## Permission justifications
 
@@ -45,29 +37,31 @@ Chrome does not directly allow extension shortcuts that use Tab. A tool such as 
 | `tabGroups`                          | Read group titles for matching and create or update groups for selected tabs at the user’s request.                                                                                                                                                                                                                                                                                                       |
 | `history`                            | Read Chrome history titles, URLs, and visit times for the independently selectable history source. The extension never adds, edits, or deletes history records.                                                                                                                                                                                                                                           |
 | `storage`                            | Save preferences, a durable local Undo journal for bulk closes, saved bookmark selections, session recency, preview state, short-lived close reviews, and optional bounded page excerpts.                                                                                                                                                                                                                 |
-| `scripting`                          | Inject packaged scripts for optional page-text search and on-demand pre-close input checks, only after optional website access has been granted. Close checks return status flags, never typed values.                                                                                                                                                                                                    |
-| Optional `bookmarks`                 | Read folder names and save selected tab titles and URLs to a chosen or newly created folder. Requested only when the user chooses this action.                                                                                                                                                                                                                                                            |
+| `scripting`                          | Inject packaged scripts for optional page-text search and on-demand pre-close input checks, only after optional website access has been granted. Close checks report frame addresses and whether edits may be present. Field values stay in the page.                                                                                                                                                     |
+| Optional `<all_urls>`                | Chrome requires this host permission for automatic visible-tab screenshots. Requested when the user enables previews. Captures are restricted to the focused, visited HTTP or HTTPS tab, subject to the user’s site exclusions.                                                                                                                                                                           |
+| Optional `bookmarks`                 | Read the bookmark tree to show writable folders, check existing bookmarks before saving an organizer selection, and save the selected titles and URLs to the chosen folder. Requested only when the user chooses this action.                                                                                                                                                                             |
 | Optional `http://*/*`, `https://*/*` | Read descriptions, headings, and bounded text excerpts from open pages for optional local text search. Also supports on-demand form/editable-region checks before closing tabs. Disabled by default; page-text search requests access in settings, while close review can request access for only the selected websites. No website access is needed for title/URL/group/history search or tab switching. |
 
-## Data handling and code
+## Privacy practices
 
-All executable JavaScript, CSS, and icons are packaged. No remote code, eval, server calls, analytics, tracking, or advertising. The MIT-licensed tldts domain parser and its Public Suffix List are bundled locally. Rendering uses text nodes; page titles and URLs are never inserted as HTML. The extension page CSP restricts scripts to self and blocks objects and base-URL changes.
+- **Web history.** The extension reads open-tab addresses and titles, last-used times, and optional Chrome history results to find pages. Closing a tab saves its address and position locally for Undo.
+- **User activity.** Tab activation and window-focus events update the local recent-tab order. The organizer remembers navigation and scroll position when moving between its views.
+- **Website content.** With permission, the extension indexes loaded page text and can save reduced screenshots of visited tabs. Visible content can include personal messages or other sensitive information. When checking for unsaved edits, it returns a status instead of copying field values.
+- **Remote code.** Select **No**. All JavaScript is bundled. Optional folder suggestions use Chrome’s built-in on-device model. Chrome manages any model download.
+- **Limited use.** Data is used to find and manage the user’s tabs. The extension does not sell data, send it to the developer, use it for advertising or unrelated purposes, or use it to determine creditworthiness. Chrome may sync bookmarks that the user chooses to save.
 
-Disclose **web history** and **website content** in the dashboard: tab URLs/titles, visit and activation times, optional page excerpts, and bookmark destinations are handled locally. Optional excerpts can contain personal information present on a page; the extension does not classify it or send it elsewhere. Review the dashboard's current categories against `PRIVACY.md` before submission. Do not claim that the extension handles no user data just because processing is local. [Google explicitly requires local data handling to be disclosed](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq).
+Review these descriptions against the dashboard’s current data categories and certify the statements that describe the submitted build. Local processing still needs disclosure. [Privacy practices fields](https://developer.chrome.com/docs/webstore/cws-dashboard-privacy) · [User Data FAQ](https://developer.chrome.com/docs/webstore/program-policies/user-data-faq)
 
-The extension does not sell or transfer user data to the developer or third parties, use it for unrelated purposes or advertising, or use it for creditworthiness or lending. Chrome may independently sync bookmarks according to the user's browser settings.
+## Test instructions for the reviewer
 
-## Submission assets and remaining publisher actions
+No sign-in or test credentials are needed. In a regular Chrome window, open `https://example.com/` in two tabs and `https://example.org/` in a third. Open Tab Navigator from the toolbar. Search for “example” and switch to one of the results. Reopen Tab Navigator, choose **Organize tabs → Duplicates**, and close one extra copy of example.com. Choose **Restore** within a minute to reopen it.
 
-- `dist/tab-navigator-1.7.0.zip`: packaged extension, manifest at archive root.
-- `extension/icons/128.png`: application icon, with 16/32/48 px variants in the package.
-- `dist/tab-navigator-1.7.0.zip.sha256`: release checksum.
-- Use a **1280 × 800** screenshot of the current extension with sample tabs. Release screenshots are separate from the extension ZIP. See [Google's graphic asset requirements](https://developer.chrome.com/docs/webstore/cws-dashboard-listing).
-- The 440 × 280 promotional tile, 1400 × 560 marquee, and promotional video are optional.
-- In the dashboard’s **Account** section, check verification for **support@orsini.org**. See [Google’s account setup instructions](https://developer.chrome.com/docs/webstore/set-up-account).
-- Distribution: free, public, all available regions. Language: English. Mature content: no.
-- Upload the ZIP, icon, and screenshots. Paste the listing and permission justifications above, review the data disclosures, and save the draft for the publisher’s final review.
+To try the map, choose **Tab map → Site** and click a site name. Choose **Bookmark** to see the optional permission request and folder picker. The core search, duplicate cleanup, and map work without granting bookmark or website access.
 
-## Manual release check
+## Upload and submit
 
-After loading the unpacked extension, verify the assigned shortcuts in the actual target Chrome profile, since browser/OS shortcuts and other extensions can take precedence. Confirm tab search and switching on normal pages and internal Chrome pages, with multiple windows. Browser automation supplements but does not replace that final target-profile shortcut check.
+1. Sign in to the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole/). For a new publisher, complete registration, enable two-step verification, and verify the public contact address. Review the publisher name and make the appropriate trader declaration. Google displays traders’ verified contact details on the listing. [Account setup](https://developer.chrome.com/docs/webstore/set-up-account) · [Trader verification](https://developer.chrome.com/docs/webstore/program-policies/trader-verification-faq)
+2. For a first submission, use **Add new item** and upload `dist/tab-navigator-1.10.3.zip`. For an existing draft, open that item and upload the package there. Its manifest is at the ZIP root. The accompanying `.sha256` file verifies the download.
+3. Under **Store listing**, paste the description and links above. Extract the store materials archive to upload the 128 × 128 icon, the 440 × 280 small promotional tile, and one or more of the 1280 × 800 screenshots. For a local build, the prepared assets are in `dist/store-1.10.3/`. Store listing assets and the extension package upload separately. [Listing fields and assets](https://developer.chrome.com/docs/webstore/cws-dashboard-listing)
+4. Under **Privacy**, enter the single purpose, permission explanations, privacy URL and data disclosures above. Under **Distribution**, choose **Free** and **Public**, and confirm the regions you intend to serve. Enter the reviewer instructions under **Test instructions**.
+5. Preview the listing, then select **Submit for review**. Google can publish automatically after approval. To make a final check yourself, turn off automatic publication in the confirmation dialog and publish from the dashboard after approval. [Google’s submission guide](https://developer.chrome.com/docs/webstore/publish)

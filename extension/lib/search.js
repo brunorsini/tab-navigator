@@ -154,10 +154,15 @@ export function rank(items, query, { currentId, order = 'recent', limit = Infini
       if (relevance) return relevance;
     }
     // Within each quality tier, recent use wins over small field/position bonuses.
-    // Empty search keeps open tabs first and the current tab last.
+    // In Recent tabs the tab being used belongs above even the newest timestamp.
     if (!hasQuery && a.kind !== b.kind) return a.kind === 'tab' ? -1 : 1;
-    if (!hasQuery && (a.tabId === currentId) !== (b.tabId === currentId))
-      return a.tabId === currentId ? 1 : -1;
+    if (
+      !hasQuery &&
+      order === 'recent' &&
+      currentId != null &&
+      (a.tabId === currentId) !== (b.tabId === currentId)
+    )
+      return a.tabId === currentId ? -1 : 1;
     const date = (item) =>
       order === 'opened' && item.kind === 'tab'
         ? item.createdAt || item.lastAccessed

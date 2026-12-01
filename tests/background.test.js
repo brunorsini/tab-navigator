@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { rank } from '../extension/lib/search.js';
 const event = () => ({
   listeners: [],
   addListener(fn) {
@@ -86,13 +87,9 @@ globalThis.chrome = {
   },
 };
 await import('../extension/background.js');
-const send = (message) =>
+const send = (message, source = { url: chrome.runtime.getURL('popup.html') }) =>
   new Promise((resolve) =>
-    chrome.runtime.onMessage.listeners[0](
-      message,
-      { id: 'test', url: chrome.runtime.getURL('popup.html') },
-      resolve,
-    ),
+    chrome.runtime.onMessage.listeners[0](message, { id: 'test', ...source }, resolve),
   );
 const run = async (name) => {
   const result = await send(
@@ -132,6 +129,25 @@ test('website content scripts cannot invoke privileged tab actions', () => {
     assert.equal(responded, false);
   }
   assert.equal(active, before);
+});
+test('reopening after a switch offers the page just left even after newer background tabs', async () => {
+  const originId = active;
+  const backgroundTab = { ...tabs[2], id: 91, active: false, lastAccessed: Date.now() };
+  tabs.push(backgroundTab);
+  try {
+    assert.equal((await send({ type: 'activate', tabId: 2 })).ok, true);
+    const { data } = await send({ type: 'snapshot' });
+    const [current, destination] = rank(data.tabs, '', { currentId: data.currentId });
+    assert.equal(current.tabId, 2);
+    assert.equal(destination.tabId, originId);
+    assert.equal((await send({ type: 'activate', tabId: destination.tabId })).ok, true);
+    assert.equal(active, originId);
+  } finally {
+    await chrome.tabs.update(originId);
+    tabs.pop();
+    await chrome.storage.session.remove('state');
+    await chrome.storage.session.remove('expectedActivations');
+  }
 });
 test('command dispatcher previews forward/reverse and commits only once on Enter', async () => {
   await run('cycle-older');
@@ -262,7 +278,7 @@ test('active same-tab navigation updates last use; background URL changes do not
   assert.equal(chrome.storage.session.values.state.seen[other.id], previousOther);
 });
 
-test('Close follows Chrome’s active tab; Restore activates the reopened tab and retains a one-shot popup highlight', async () => {
+test('Close identifies Chrome’s active tab without asking to scroll; Restore requests a one-shot highlight', async () => {
   let nextId = 100,
     focused;
   chrome.tabs.create = async (options) => {
@@ -292,6 +308,7 @@ test('Close follows Chrome’s active tab; Restore activates the reopened tab an
     if (!closeCurrent) assert.equal(active, before, 'closing a background tab must not navigate');
     const afterClose = await send({ type: 'snapshot' });
     assert.equal(afterClose.data.paletteFocus.tabId, active);
+    assert.equal(afterClose.data.paletteFocus.action, 'close');
     const oldToken = afterClose.data.paletteFocus.token;
     await send({ type: 'ack-palette-focus', token: 'old-popup-token' });
     assert.equal(chrome.storage.session.values.paletteFocus.token, oldToken);
@@ -306,9 +323,25 @@ test('Close follows Chrome’s active tab; Restore activates the reopened tab an
     assert.equal(tabs.find((tab) => tab.id === active).url, original.url);
     const reopened = await send({ type: 'snapshot' });
     assert.equal(reopened.data.paletteFocus.tabId, active);
+    assert.equal(reopened.data.paletteFocus.action, 'restore');
     assert.notEqual(reopened.data.paletteFocus.token, oldToken);
     assert.equal(chrome.storage.session.values.state.order[0], active);
   }
+});
+test('background Restore reopens the tab while the organizer keeps focus', async () => {
+  const organizer = active;
+  const other = tabs.find((tab) => tab.id !== organizer);
+  await send({ type: 'close-selected', tabIds: [other.id] });
+  const before = await send({ type: 'snapshot' });
+  const restored = await send({
+    type: 'undo-close',
+    id: before.data.undo.at(-1).id,
+    activate: false,
+  });
+  assert.equal(restored.data.count, 1);
+  assert.equal(active, organizer);
+  assert.equal(tabs.find((tab) => tab.id === restored.data.tabId).url, other.url);
+  assert.deepEqual((await send({ type: 'snapshot' })).data.paletteFocus, before.data.paletteFocus);
 });
 test('activation failure reports restored tabs honestly and does not make Undo duplicate them', async () => {
   const original = tabs.find((tab) => tab.id !== active);
@@ -328,5 +361,47 @@ test('activation failure reports restored tabs honestly and does not make Undo d
     assert.equal((await send({ type: 'snapshot' })).data.undo.length, 0);
   } finally {
     chrome.tabs.update = update;
+  }
+});
+
+test('Visit rejects a navigated target and cannot return to a workspace that changed pages', async () => {
+  const current = active;
+  const destination = tabs.find((tab) => tab.id === current);
+  const workspace = {
+    id: 10009,
+    windowId: destination.windowId,
+    url: chrome.runtime.getURL('organize.html?view=duplicates'),
+    lastAccessed: 0,
+  };
+  tabs.push(workspace);
+  try {
+    const source = { tab: workspace, url: workspace.url };
+    const visit = { type: 'visit-tab', tabId: destination.id, url: destination.url };
+    await chrome.tabs.update(workspace.id);
+    destination.pendingUrl = 'https://example.org/navigating';
+    const rejected = await send(visit, source);
+    assert.equal(rejected.ok, false);
+    assert.equal(active, workspace.id);
+    delete destination.pendingUrl;
+    assert.equal((await send(visit, source)).ok, true);
+    const snapshot = (await send({ type: 'snapshot' })).data;
+    assert.deepEqual(snapshot.returnWorkspace, {
+      id: workspace.id,
+      kind: 'organize',
+      url: workspace.url,
+    });
+    workspace.url = 'https://example.org/replaced-workspace';
+    const returned = await send({
+      type: 'return-to-organizer',
+      from: destination.id,
+      workspaceId: workspace.id,
+    });
+    assert.equal(returned.ok, false);
+    assert.equal(active, destination.id);
+    assert.equal((await send({ type: 'snapshot' })).data.returnWorkspace, undefined);
+  } finally {
+    delete destination.pendingUrl;
+    tabs.splice(tabs.indexOf(workspace), 1);
+    await chrome.tabs.update(current);
   }
 });

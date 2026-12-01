@@ -3,19 +3,19 @@
   "name": "Tab Navigator",
   "short_name": "Tab Navigator",
   "description": "Find the right tab instantly. Search tabs and history, jump to your last tab, and cycle through recent tabs. All on your device.",
-  "version": "1.7.0",
+  "version": "1.10.3",
   "minimum_chrome_version": "127",
   "incognito": "not_allowed",
   "permissions": ["tabs", "tabGroups", "storage", "history", "scripting", "favicon"],
   "optional_permissions": ["bookmarks"],
-  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "optional_host_permissions": ["http://*/*", "https://*/*", "<all_urls>"],
   "background": {
     "service_worker": "background.js",
     "type": "module"
   },
   "action": {
     "default_title": "Tab Navigator — Find a tab",
-    "default_popup": "popup.html?ui=1.7.0",
+    "default_popup": "popup.html?ui=1.10.3",
     "default_icon": {
       "16": "icons/toolbar-16.png",
       "32": "icons/toolbar-32.png",

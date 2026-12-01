@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Tab Navigator — Organize tabs</title>
+    <link rel="stylesheet" href="ui.css" />
+    <link rel="stylesheet" href="review.css" />
+    <link rel="stylesheet" href="controls.css" />
+    <link rel="stylesheet" href="organize.css" />
+    <link rel="stylesheet" href="organizer-chart.css" />
+    <script type="module" src="organize.js"></script>
+  </head>
+  <body class="organizer">
+    <main>
+      <header>
+        <a href="options.html"><img src="icons/256.png" alt="" /> Tab Navigator</a>
+      </header>
+      <div class="workspace-heading">
+        <h1>Organize tabs</h1>
+        <nav id="organize-views" aria-label="Organizer view">
+          <button id="view-map" type="button" aria-pressed="true" aria-controls="map-view">
+            Tab map
+          </button>
+          <button
+            id="view-duplicates"
+            type="button"
+            aria-pressed="false"
+            aria-controls="duplicate-view"
+          >
+            Duplicates <span id="view-extra-count" hidden></span>
+          </button>
+        </nav>
+      </div>
+      <nav id="map-breadcrumb" aria-label="Tab group navigation">
+        <div class="scope-path">
+          <div id="scope-parents" hidden></div>
+          <div class="scope-heading">
+            <h2 id="scope-location" aria-current="location" tabindex="-1">All tabs</h2>
+            <div
+              id="scope-counter"
+              role="img"
+              aria-label="Loading tab count"
+              title="Total open tabs across all regular windows in this Chrome profile"
+            >
+              <span id="scope-tab-count" hidden></span>
+              <span id="scope-count-of" hidden>of</span>
+              <span id="open-tab-total">—</span>
+              <span id="scope-count-unit">open tabs</span>
+            </div>
+          </div>
+        </div>
+        <button type="button" id="back-to-all" hidden>
+          <span aria-hidden="true">←</span> Back to all tabs
+        </button>
+      </nav>
+      <div id="map-view">
+        <div class="map-heading">
+          <p id="map-description">
+            Explore your unpinned web tabs by topic, site, or time since your last visit.
+          </p>
+          <div id="map-scope-actions"></div>
+          <div id="map-modes" role="group" aria-label="Group tabs by">
+            <button data-mode="service" aria-pressed="false" hidden>Services</button>
+            <button data-mode="topic" aria-pressed="true">Topic</button>
+            <button data-mode="domain" aria-pressed="false">Site</button>
+            <button data-mode="age" aria-pressed="false">Age</button>
+          </div>
+        </div>
+        <section class="map-panel" aria-label="Explore tabs">
+          <div id="map"></div>
+          <div class="map-sidebar">
+            <h2 id="legend-title">Topics</h2>
+            <div id="map-legend"></div>
+            <button id="more-groups" class="quiet" hidden>Show more</button>
+            <div id="map-peek"></div>
+          </div>
+        </section>
+        <div class="activity">
+          <picture id="lookout" hidden aria-hidden="true">
+            <source
+              media="(prefers-reduced-motion: no-preference)"
+              srcset="icons/sailor-watch.webp"
+            />
+            <img src="icons/256.png" width="44" height="44" alt="" />
+          </picture>
+          <p id="status" role="status" aria-live="polite" aria-atomic="true"></p>
+          <button id="open-library" hidden>Open saved folder ↗</button>
+        </div>
+        <div
+          id="organizer-undo"
+          class="undo-stack"
+          role="region"
+          aria-label="Recently closed tabs"
+          hidden
+        ></div>
+        <section id="preview" hidden>
+          <div class="root">
+            <h2 id="count" tabindex="-1"></h2>
+            <div class="selection-controls">
+              <small>Shift-click to select a range</small>
+              <div role="group" aria-label="Tab selection">
+                <button id="select-all" type="button" class="quiet">Select all</button>
+                <button id="clear-selection" type="button" class="quiet">Clear</button>
+              </div>
+            </div>
+          </div>
+          <div id="scope-duplicates" hidden>
+            <div>
+              <strong id="duplicate-summary"></strong>
+              <span id="outside-copies" hidden></span>
+              <span id="in-use-extras" hidden></span>
+            </div>
+            <div class="scope-duplicate-actions">
+              <button
+                id="close-scope-duplicates"
+                type="button"
+                title="Keep the most recently used copy of each address in this group. Copies in use are kept first. Undo is available for one minute."
+                hidden
+              ></button>
+              <button id="review-scope-duplicates" type="button">Review duplicates</button>
+            </div>
+          </div>
+          <div class="actions">
+            <span id="selection" role="status"></span>
+            <button id="close-only">Close</button>
+            <button id="save">Bookmark</button>
+            <button id="archive">Bookmark and close</button>
+          </div>
+          <div id="tree"></div>
+          <div class="tools">
+            <button id="suggest" disabled>Suggest folders</button
+            ><button id="stop" hidden>Cancel suggestions</button>
+            <p id="model"></p>
+          </div>
+        </section>
+      </div>
+      <div id="duplicate-view" hidden></div>
+      <dialog
+        id="bookmark-destination"
+        aria-labelledby="destination-heading"
+        aria-describedby="destination-summary"
+      >
+        <form method="dialog">
+          <h2 id="destination-heading">Bookmark tabs</h2>
+          <p id="destination-summary"></p>
+          <label for="destination-folder">Save to folder</label>
+          <select id="destination-folder" autofocus></select>
+          <label id="destination-new-label" hidden>
+            New subfolder (optional)
+            <input id="destination-new-folder" type="text" maxlength="100" autocomplete="off" />
+          </label>
+          <p id="destination-note"></p>
+          <div class="destination-buttons">
+            <button id="destination-cancel" type="button">Cancel</button>
+            <button id="destination-confirm" value="save" class="primary-button">Bookmark</button>
+          </div>
+        </form>
+      </dialog>
+      <dialog id="edit">
+        <form method="dialog">
+          <h2 id="edit-title">Folder path</h2>
+          <label
+            >Under Tab Navigator<input id="path" list="paths" autocomplete="off" required /></label
+          ><datalist id="paths"></datalist>
+          <p>Separate up to three folder names with a slash.</p>
+          <div>
+            <button value="cancel" type="button" id="cancel-edit">Cancel</button
+            ><button value="apply">Apply</button>
+          </div>
+        </form>
+      </dialog>
+    </main>
+  </body>
+</html>

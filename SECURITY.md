@@ -6,13 +6,13 @@ Use [GitHub's private vulnerability reporting](https://github.com/brunorsini/tab
 
 Include the affected version, a minimal reproduction using synthetic URLs/data, and the expected impact. Do not send browser profiles, storage exports, or personal screenshots.
 
-Security fixes target the latest release. No response-time guarantee is offered.
+Security fixes target the latest release.
 
 ## Security boundaries
 
 - Tab Navigator has no backend, telemetry, remote code, or external search service.
 - Extension-page connections are blocked by the content security policy. User-requested navigation and Chrome's own bookmark sync remain browser functions.
-- Website access and bookmark access are optional. Content scripts receive only the page-text capture task; privileged actions are handled by the service worker for the extension's own pages.
+- Website and bookmark access are optional. Page scripts can send text excerpts for indexing. On-demand checks inspect form state before certain closes. The service worker accepts requests to close or bookmark tabs only from extension pages.
 - Page titles, URLs, and text excerpts are rendered as text, not HTML.
 - Undo records and unfinished bookmark selections are local browser data, not source files. They must never be included in bug reports or release artifacts.
 

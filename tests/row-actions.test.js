@@ -7,7 +7,7 @@ import { resultLayout, visibleRange } from '../extension/lib/result-view.js';
 
 // Run the real row renderer and bubble clicks through its DOM substitute. This
 // catches accidental activation when the nested Close or checkbox is clicked.
-async function rows({ preview = false } = {}) {
+async function rows({ preview = false, duplicate, copies = duplicate?.count } = {}) {
   class Element {
     constructor(tag, className = '', textContent = '') {
       Object.assign(this, {
@@ -89,12 +89,14 @@ async function rows({ preview = false } = {}) {
     selected: 0,
     preview,
     busy: false,
-    data: { currentId: 99 },
+    data: { currentId: 99, settings: { tabPreviews: false } },
     picked: new Set(),
     selectionKey: '⌘ ↵',
     document: { createDocumentFragment: () => new Element('fragment') },
     node,
-    siteIcon: () => node('span'),
+    tabVisuals: { icon: () => node('span'), afterRender() {} },
+    openCopyCounts: new Map(copies ? [[1, copies]] : []),
+    searchDuplicates: { copyFor: (id) => (id === 1 ? duplicate : undefined) },
     highlight: (value) => node('text', '', value),
     displayUrl: (value) => value,
     recency,
@@ -135,6 +137,20 @@ test('Close is keyboard labeled and does not leak Enter to navigation handlers',
 test('the cycle preview keeps its confirmation controls separate from search-row closing', async () => {
   const { find } = await rows({ preview: true });
   assert.equal(find('row-close').length, 0);
+});
+
+test('only repeated open tabs show their role in duplicate cleanup', async () => {
+  for (const keeping of [true, false]) {
+    const { find } = await rows({ duplicate: { count: 3, keeping } });
+    const cues = find('duplicate-copy-cue');
+    assert.equal(cues.length, 1);
+    assert.equal(cues[0].textContent, keeping ? 'Kept copy' : 'Extra copy');
+    assert.match(cues[0].title, /3 open tabs have this exact address/);
+  }
+  const [passive] = (await rows({ copies: 2 })).find('duplicate-copy-cue');
+  assert.equal(passive.textContent, '2 copies');
+  assert.equal(passive.dataset.keeping, undefined);
+  assert.equal((await rows()).find('duplicate-copy-cue').length, 0);
 });
 
 test('the selected Close button directly removes the selection without opening a review page', async () => {

@@ -1,7 +1,6 @@
 // One age scale for search, the recent-tab switcher, and duplicate review.
 // Derive it only when rendering; no timers or background polling are needed.
-export function recency(time, { now = Date.now(), current = false } = {}) {
-  if (current) return { label: 'Current', tone: 'recent', title: 'You are using this tab now.' };
+export function recency(time, { now = Date.now() } = {}) {
   if (!Number.isFinite(time) || time <= 0 || !Number.isFinite(new Date(time).getTime())) {
     return { label: 'Unknown', tone: 'unknown', title: 'Last use is unavailable for this page.' };
   }

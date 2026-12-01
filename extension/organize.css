@@ -1,0 +1,764 @@
+@scope (.organizer) to (.review-embedded) {
+  :scope {
+    width: auto;
+    height: auto;
+    min-height: 100vh;
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 15px;
+  }
+  :scope main {
+    max-width: 1120px;
+    margin: auto;
+    padding: 32px clamp(16px, 4vw, 50px) 70px;
+  }
+  :scope header,
+  :scope .tools,
+  :scope .root,
+  :scope .actions,
+  :scope .page,
+  :scope header a,
+  :scope summary span {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  :scope header {
+    justify-content: space-between;
+    padding-bottom: 22px;
+    border-bottom: 1px solid var(--line);
+  }
+  :scope header a {
+    font-weight: 700;
+    color: var(--text);
+    text-decoration: none;
+  }
+  :scope header img {
+    width: 36px;
+    height: 36px;
+  }
+  :scope header span,
+  :scope .root span,
+  :scope small,
+  :scope #selection {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  :scope h1 {
+    font-size: clamp(32px, 5vw, 50px);
+    line-height: 1.08;
+    letter-spacing: -0.045em;
+    margin: 0 0 7px;
+  }
+  :scope p {
+    color: var(--muted);
+    line-height: 1.5;
+    margin: 8px 0 18px;
+  }
+  :scope select,
+  :scope button,
+  :scope input:not([type='checkbox']) {
+    font: inherit;
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    background: var(--panel);
+    padding: 9px 12px;
+  }
+  :scope .tools,
+  :scope .actions {
+    flex-wrap: wrap;
+  }
+  :scope .tools label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  :scope button {
+    cursor: pointer;
+  }
+  :scope button:disabled {
+    opacity: 0.48;
+    cursor: default;
+  }
+  :scope button:hover:enabled {
+    border-color: var(--accent);
+  }
+  :scope #archive {
+    background: var(--accent);
+    color: var(--bg);
+    font-weight: 650;
+  }
+  :scope section {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 18px 22px;
+  }
+  :scope .root {
+    justify-content: space-between;
+    padding: 2px 0 14px;
+    border-bottom: 1px solid var(--line);
+    font-size: 20px;
+  }
+  :scope details {
+    margin: 8px 0 4px;
+  }
+  :scope details details {
+    margin-left: 18px;
+    border-left: 1px solid var(--line);
+    padding-left: 12px;
+  }
+  :scope summary {
+    cursor: pointer;
+    color: var(--accent-text);
+    line-height: 1.8;
+  }
+  :scope summary span {
+    display: inline-flex;
+    gap: 9px;
+  }
+  :scope button.edit {
+    padding: 1px 6px;
+    font-size: 12px;
+    border-color: transparent;
+    background: transparent;
+    color: var(--muted);
+  }
+  :scope .page {
+    margin-left: 18px;
+    padding: 7px 0;
+  }
+  :scope .page label {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    flex: 1;
+    min-width: 0;
+    cursor: pointer;
+    user-select: none;
+  }
+  :scope .page label span {
+    overflow-wrap: anywhere;
+  }
+  :scope small {
+    display: block;
+  }
+  :scope input[type='checkbox'] {
+    accent-color: var(--accent);
+  }
+  :scope .actions {
+    padding: 14px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  :scope #selection {
+    margin-right: auto;
+  }
+  :scope dialog {
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 24px;
+    width: min(400px, 85vw);
+  }
+  :scope dialog input {
+    box-sizing: border-box;
+    width: 100%;
+    margin: 8px 0;
+  }
+  :scope dialog::backdrop {
+    background: #0009;
+  }
+  :scope #bookmark-destination {
+    width: min(430px, calc(100% - 32px));
+    box-sizing: border-box;
+    box-shadow: 0 16px 60px #0005;
+  }
+  #bookmark-destination label {
+    display: block;
+    font-size: 14px;
+    font-weight: 650;
+  }
+  :scope #destination-folder {
+    width: 100%;
+    min-width: 0;
+    margin: 6px 0 12px;
+    background: var(--bg);
+  }
+  #destination-summary {
+    overflow-wrap: anywhere;
+  }
+  :scope #destination-note {
+    font-size: 13px;
+    margin: 0 0 20px;
+  }
+  .destination-buttons {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  :scope #destination-confirm {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--bg);
+    font-weight: 650;
+  }
+  :scope [hidden] {
+    display: none !important;
+  }
+
+  :scope .activity {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 8px 0 18px;
+  }
+  :scope .activity p {
+    margin: 0;
+  }
+  :scope #lookout img {
+    display: block;
+    object-fit: contain;
+  }
+
+  .map-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 22px;
+    margin: 32px 0 22px;
+  }
+  .map-heading p {
+    margin: 0;
+  }
+  #map-modes {
+    flex: none;
+    display: flex;
+    gap: 2px;
+    padding: 4px;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  :scope #map-modes button {
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-weight: 600;
+    padding: 8px 15px;
+  }
+  :scope #map-modes button[aria-pressed='true'] {
+    color: var(--accent-text);
+    background: var(--selected);
+  }
+  #map-breadcrumb {
+    display: flex;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+    padding-block: 10px;
+    background: var(--bg);
+  }
+  #map-breadcrumb:has(#back-to-all:not([hidden])) {
+    border-bottom: 1px solid var(--line);
+  }
+  .scope-heading {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 3px 18px;
+  }
+  #scope-counter {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 5px;
+    white-space: nowrap;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  #scope-counter :is(#scope-tab-count, #open-tab-total) {
+    display: inline-flex;
+    align-items: center;
+    font-size: clamp(20px, 2.3vw, 28px);
+    font-weight: 580;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    font-variant-numeric: lining-nums tabular-nums;
+    color: var(--accent-text);
+  }
+  #scope-counter:has(#scope-tab-count:not([hidden])) #open-tab-total {
+    font-size: clamp(17px, 1.7vw, 22px);
+    color: var(--text);
+  }
+  #map-modes {
+    margin-inline-start: auto;
+  }
+  .scope-path {
+    min-width: 0;
+  }
+  :scope #scope-location {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    font-size: clamp(23px, 3vw, 32px);
+    line-height: 1.15;
+  }
+  #scope-parents {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    max-width: 100%;
+    overflow-x: auto;
+    color: var(--muted);
+    font-size: 13px;
+  }
+  :scope #scope-parents button {
+    border: 0;
+    padding: 3px 0;
+    white-space: nowrap;
+    background: none;
+    color: var(--accent-text);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  :scope #back-to-all {
+    display: inline-flex;
+    align-items: center;
+    flex: none;
+    gap: 8px;
+    background: var(--panel);
+    border-color: var(--control-line, var(--line));
+    color: var(--accent-text);
+    font-size: 14px;
+    font-weight: 600;
+  }
+  :scope #back-to-all:is(:hover, :focus-visible) {
+    border-color: var(--accent);
+    background: var(--selected);
+  }
+  :scope section.map-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(220px, 1fr);
+    align-items: center;
+    gap: clamp(20px, 4vw, 65px);
+    padding: 20px clamp(20px, 4vw, 55px) 20px 20px;
+    background:
+      radial-gradient(
+        ellipse at 25% 50%,
+        color-mix(in srgb, var(--accent) 4%, transparent),
+        transparent 52%
+      ),
+      var(--panel);
+    border-radius: 18px;
+  }
+  #map {
+    min-width: 0;
+    width: 100%;
+    max-width: 480px;
+    justify-self: center;
+  }
+  .map-panel.scoped #map {
+    max-width: 310px;
+  }
+  @media (min-width: 701px) {
+    :scope section.map-panel.scoped {
+      grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+      gap: clamp(16px, 3vw, 40px);
+    }
+  }
+  .map-sidebar {
+    min-width: 0;
+  }
+  :scope h2 {
+    font-size: 21px;
+    margin: 0;
+    line-height: 1.25;
+    letter-spacing: -0.025em;
+    overflow-wrap: anywhere;
+  }
+  #map-legend {
+    display: grid;
+    gap: 2px;
+    margin: 10px 0;
+    max-height: 296px;
+    overflow: auto;
+    padding: 4px;
+  }
+  .legend-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  :scope #map-legend .legend-drill {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    grid-template-columns: 10px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 12px;
+    border: none;
+    background: transparent;
+    text-align: left;
+    padding: 7px 8px;
+  }
+  :scope #map-legend .legend-drill:is(:hover, :focus-visible) {
+    background: var(--hover);
+  }
+  #map-legend i {
+    width: 10px;
+    height: 10px;
+    border-radius: 3px;
+  }
+  #map-legend .legend-drill span {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  #map-legend b {
+    color: var(--muted);
+    font-size: 14px;
+    font-variant-numeric: tabular-nums;
+  }
+  #map-peek {
+    border-top: 1px solid var(--line);
+    padding-top: 13px;
+    min-height: 118px;
+    font-size: 13px;
+  }
+  #map-peek p {
+    margin: 4px 0 0;
+  }
+  #map-peek strong,
+  #map-peek span:not(.tab-actions) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .tab-actions,
+  .page-tools {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    gap: 4px;
+  }
+  :scope .tab-actions button {
+    padding: 4px 8px;
+    font-size: 12px;
+    line-height: 1.4;
+    border-radius: 5px;
+    color: var(--accent-text);
+    background: transparent;
+    white-space: nowrap;
+  }
+  :scope .tab-actions [data-tab-action='close'] {
+    color: var(--muted);
+  }
+  #map-legend [data-tab-action='close'] {
+    min-width: 70px;
+  }
+  :scope .tab-actions [data-tab-action='close']:is(:hover, :focus-visible) {
+    border-color: currentColor;
+    color: light-dark(#9f2e2d, #f2aaa3);
+  }
+  #map-peek .tab-actions {
+    margin: 1px 0 7px;
+  }
+  #tree summary > .tab-actions {
+    gap: 4px;
+    margin-inline-start: 10px;
+    vertical-align: middle;
+  }
+  .page-copies {
+    margin: 1px 0 9px 46px;
+    padding-inline-start: 12px;
+    border-inline-start: 1px solid var(--duplicate-line);
+  }
+  .individual-copy {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 5px 0;
+    font-size: 13px;
+  }
+  .individual-copy > div:first-child {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  #map-peek strong {
+    margin-bottom: 4px;
+  }
+  #map-peek span:not(.tab-actions) {
+    color: var(--muted);
+    line-height: 1.45;
+  }
+  :scope button.quiet {
+    background: transparent;
+    padding: 5px 8px;
+    font-size: 13px;
+    color: var(--accent-text);
+  }
+  #more-groups {
+    margin: 0 0 12px;
+  }
+  #preview {
+    scroll-margin: 100px;
+  }
+  #preview .root h2 {
+    margin-bottom: 4px;
+  }
+  .selection-controls,
+  .selection-controls > div {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .selection-controls {
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+  #preview .tools {
+    border-top: 1px solid var(--line);
+    margin-top: 18px;
+    padding-top: 14px;
+  }
+  #preview .tools p {
+    margin: 0;
+    font-size: 13px;
+  }
+  :scope #close-only {
+    color: var(--text);
+  }
+  :scope #close-only:is(:hover, :focus-visible) {
+    border-color: currentColor;
+    color: light-dark(#9f2e2d, #f2aaa3);
+  }
+  #organizer-undo {
+    margin-bottom: 16px;
+  }
+  @media (max-width: 700px) {
+    .map-heading {
+      align-items: start;
+      flex-direction: column;
+      gap: 14px;
+    }
+    :scope section.map-panel {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 4px;
+      padding: 16px;
+    }
+    #map {
+      max-width: 360px;
+    }
+    .map-panel.scoped #map {
+      max-width: 240px;
+    }
+    #map-peek {
+      min-height: 84px;
+    }
+    :scope .actions {
+      gap: 6px;
+    }
+  }
+
+  :scope {
+    --duplicate-ink: light-dark(#795017, #edc583);
+    --duplicate-line: color-mix(in srgb, var(--duplicate-ink) 45%, var(--line));
+    --duplicate-fill: color-mix(in srgb, var(--duplicate-ink) 8%, var(--panel));
+  }
+  #scope-duplicates {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    padding: 10px 13px;
+    margin-top: 12px;
+    background: var(--duplicate-fill);
+    border-inline-start: 3px solid var(--duplicate-ink);
+    border-radius: 5px;
+  }
+  #scope-duplicates strong,
+  :scope .folder-copies,
+  :scope #map-legend .legend-copies {
+    color: var(--duplicate-ink);
+  }
+  #scope-duplicates strong,
+  #scope-duplicates span {
+    display: block;
+  }
+  #scope-duplicates span {
+    font-size: 13px;
+    margin-top: 3px;
+    color: var(--muted);
+  }
+  .scope-duplicate-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  :scope #close-scope-duplicates {
+    color: var(--bg);
+    border-color: var(--duplicate-ink);
+    background: var(--duplicate-ink);
+    font-weight: 700;
+  }
+  :scope #close-scope-duplicates:hover:enabled {
+    background: color-mix(in srgb, var(--duplicate-ink) 85%, var(--text));
+  }
+  :scope #review-scope-duplicates,
+  :scope .copy-badge {
+    border: 1px solid var(--duplicate-line);
+    background: var(--panel);
+    color: var(--duplicate-ink);
+    font-weight: 650;
+  }
+  :scope .scope-duplicate-actions button {
+    padding: 8px 12px;
+    font-size: 13px;
+  }
+  :scope button.copy-badge:is(:hover, :focus-visible),
+  :scope #review-scope-duplicates:is(:hover, :focus-visible) {
+    border-color: var(--duplicate-ink);
+    background: var(--duplicate-fill);
+  }
+  :scope .page[data-duplicate] {
+    border-inline-start: 2px solid var(--duplicate-line);
+    border-radius: 5px;
+    background: var(--duplicate-fill);
+    padding-inline: 8px;
+  }
+  :scope .copy-badge {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 3px 8px;
+    border-radius: 5px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  :scope .copy-badge small {
+    font-size: 10px;
+    font-weight: 500;
+  }
+  :scope .folder-copies,
+  :scope #map-legend .legend-copies {
+    display: inline;
+    font-size: 11px;
+    font-weight: 600;
+  }
+  :scope #map-legend .legend-copies {
+    display: block;
+  }
+  :scope .page label > span {
+    min-width: 0;
+  }
+  :scope .page-address {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  :scope summary span {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  @media (max-width: 600px) {
+    :scope .root,
+    :scope .page,
+    :scope .page[data-duplicate] {
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    :scope #tree .page {
+      margin-left: 8px;
+    }
+    :scope .page label {
+      flex-basis: 100%;
+    }
+    .page-tools {
+      flex-wrap: wrap;
+    }
+    .page-copies {
+      margin-left: 8px;
+    }
+    .individual-copy {
+      flex-wrap: wrap;
+    }
+    .individual-copy > div:first-child {
+      flex-basis: 100%;
+    }
+    :scope #tree details details {
+      margin-left: 8px;
+      padding-inline-start: 8px;
+    }
+    #tree summary > .tab-actions {
+      margin-inline-start: 4px;
+    }
+    .legend-row {
+      gap: 2px;
+    }
+    :scope #map-legend .legend-drill {
+      column-gap: 6px;
+      padding-inline: 3px;
+    }
+    :scope .tab-actions button {
+      min-height: 32px;
+    }
+    #map-legend [data-tab-action='close'] {
+      min-width: 0;
+    }
+    :scope .copy-badge {
+      margin-inline-end: auto;
+    }
+  }
+  .workspace-heading {
+    margin: 28px 0 18px;
+  }
+  .workspace-heading h1 {
+    margin: 0 0 16px;
+  }
+  #organize-views {
+    display: flex;
+    align-items: stretch;
+    gap: 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  :scope #organize-views button {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 2px 10px;
+    border: 0;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    font-weight: 600;
+    background: transparent;
+    color: var(--muted);
+  }
+  :scope #organize-views button[aria-pressed='true'] {
+    border-bottom-color: var(--accent);
+    color: var(--text);
+  }
+  #view-extra-count {
+    font-variant-numeric: tabular-nums;
+    background: var(--selected);
+    color: var(--accent-text);
+    padding: 1px 7px;
+    border-radius: 20px;
+    font-size: 12px;
+  }
+  :scope .map-heading {
+    margin: 8px 0 16px;
+  }
+}

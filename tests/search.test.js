@@ -64,12 +64,12 @@ test('matching excerpts locate text deep in long pages without returning the ent
   assert(snippet.length < 140);
   assert.equal(rank([item], 'ultramarine football')[0].match.reason, 'Page text');
 });
-test('empty search puts previous tab first and current tab last', () => {
+test('Recent tabs puts Current first even if Chrome supplied an old access time', () => {
   assert.deepEqual(
-    rank([tab(1, 'First'), tab(2, 'Second'), tab(3, 'Current')], '', { currentId: 3 }).map(
-      (item) => item.tabId,
-    ),
-    [2, 1, 3],
+    rank([tab(1, 'First'), tab(2, 'Second'), tab(3, 'Current', '', { lastAccessed: 0 })], '', {
+      currentId: 3,
+    }).map((item) => item.tabId),
+    [3, 2, 1],
   );
 });
 test('newly opened order uses tracked creation times', () => {

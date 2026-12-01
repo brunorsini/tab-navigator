@@ -1,9 +1,16 @@
 import { reconcile, touch, removeTab } from './lib/state.js';
 import { stepPreview } from './lib/preview.js';
+import { saveLibrary } from './lib/organizer.js';
 import { bulkActions } from './lib/bulk.js';
 import { openSplitView } from './lib/split-view.js';
+import {
+  CAPTURE_ORIGINS,
+  normalizeExcludedSites,
+  thumbnailCapture,
+} from './lib/tab-thumbnail-capture.js';
 
 const bulk = bulkActions(chrome);
+const thumbnails = thumbnailCapture(chrome);
 const popupPath = `popup.html?ui=${chrome.runtime.getManifest().version}`;
 const palettes = new Set();
 async function finishPreview(commit = false, token) {
@@ -36,7 +43,13 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
-const DEFAULTS = { currentWindow: false, pageText: false, theme: 'dark' };
+const DEFAULTS = {
+  currentWindow: false,
+  pageText: false,
+  tabPreviews: false,
+  previewExcludedSites: [],
+  theme: 'dark',
+};
 const ORIGINS = ['http://*/*', 'https://*/*'];
 let queue = Promise.resolve();
 // Every mutation goes through one queue; storage.session survives service-worker suspension.
@@ -51,6 +64,18 @@ async function settings() {
     Object.entries(DEFAULTS).map(([key, value]) => [key, settings[key] ?? value]),
   );
 }
+async function syncThumbnailPermission() {
+  const prefs = await settings();
+  if (prefs.tabPreviews && !(await chrome.permissions.contains({ origins: CAPTURE_ORIGINS }))) {
+    prefs.tabPreviews = false;
+    await thumbnails.clear(false);
+    await chrome.storage.local.set({ settings: prefs });
+  }
+  await thumbnails.configure(prefs, false);
+}
+// The event that woke the worker can arrive before its session key is ready.
+// Resume policy first without treating an unrelated worker wake as a visit.
+const thumbnailsReady = serial(syncThumbnailPermission).catch(() => {});
 async function loadState() {
   const [saved, tabs] = await Promise.all([
     chrome.storage.session.get('state'),
@@ -66,14 +91,31 @@ async function loadState() {
 }
 const saveState = (state) => chrome.storage.session.set({ state });
 
-async function activate(id, preserveCycle = false) {
-  const tab = await chrome.tabs.get(id);
+function workspacePath(url) {
+  const path = url?.split(/[?#]/, 1)[0];
+  if (path === chrome.runtime.getURL('organize.html')) return 'organize';
+  if (path === chrome.runtime.getURL('review.html')) return 'review';
+}
+function returnWorkspace(state, tabs, currentId) {
+  const id = state.organizerReturns[currentId];
+  if (!Number.isInteger(id)) return;
+  const tab = tabs.find((item) => item.id === id);
+  const kind = workspacePath(tab?.url);
+  if (kind && (!tab.pendingUrl || workspacePath(tab.pendingUrl) === kind))
+    return { id, kind, url: tab.url };
+}
+async function activate(id, { expectedUrl, visitingFrom } = {}) {
+  const [tab, [origin], { state }] = await Promise.all([
+    chrome.tabs.get(id),
+    chrome.tabs.query({ active: true, lastFocusedWindow: true }),
+    loadState(),
+  ]);
   if (tab.incognito) throw new Error('Private tabs are not available in Tab Navigator.');
-  const { state } = await loadState();
-  const previous = state.order[0];
-  const previousSeen = state.seen[id];
-  touch(state, id, Date.now(), preserveCycle);
-  await saveState(state);
+  if (
+    expectedUrl &&
+    (tab.url !== expectedUrl || (tab.pendingUrl && tab.pendingUrl !== expectedUrl))
+  )
+    throw new Error('This tab has moved or closed.');
   const { expectedActivations = [] } = await chrome.storage.session.get('expectedActivations');
   if (!tab.active)
     await chrome.storage.session.set({
@@ -89,11 +131,15 @@ async function activate(id, preserveCycle = false) {
     await chrome.storage.session.set({
       expectedActivations: expectedActivations.filter((event) => event.id !== id),
     });
-    if (previous !== undefined) touch(state, previous);
-    state.seen[id] = previousSeen || 0;
-    await saveState(state);
     throw error;
   }
+  // A tab opened in the background can be newer than the page we just left.
+  // Record both ends of this switch so reopening the palette offers the return trip.
+  const departedAt = Math.max(Date.now() - 1, (state.seen[state.order[0]] || 0) + 1);
+  if (origin && origin.id !== id && !origin.incognito) touch(state, origin.id, departedAt);
+  if (Number.isInteger(visitingFrom)) state.organizerReturns[id] = visitingFrom;
+  touch(state, id, departedAt + 1);
+  await saveState(state);
 }
 
 async function command(name) {
@@ -110,7 +156,10 @@ async function command(name) {
     .map((tab) => tab.id);
   if (name === 'toggle-last') {
     await finishPreview(false);
-    const target = state.order.find((id) => id !== current.id && eligible.includes(id));
+    const workspace = returnWorkspace(state, tabs, current.id);
+    const target = state.order.find(
+      (id) => id !== current.id && (eligible.includes(id) || id === workspace?.id),
+    );
     if (target != null) await activate(target);
     return;
   }
@@ -158,10 +207,13 @@ async function snapshot() {
   const { paletteFocus } = await chrome.storage.session.get('paletteFocus');
   return {
     version: chrome.runtime.getManifest().version,
-    closeReviewVersion: 1,
+    closeReviewVersion: 2,
+    openTabCount: tabs.length,
+    unloadedTabCount: tabs.filter((tab) => tab.discarded).length,
     canSplit: typeof chrome.tabs.createSplit === 'function',
     settings: prefs,
     currentId: active[0]?.id,
+    returnWorkspace: returnWorkspace(state, tabs, active[0]?.id),
     windowId: active[0]?.windowId,
     commands,
     preview,
@@ -294,17 +346,36 @@ async function capture(message, sender) {
   await chrome.storage.session.set({ contexts: Object.fromEntries(entries) });
 }
 
-async function followActiveTab() {
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (!tab || tab.incognito) return;
+async function rememberActionTab(action, tabId) {
   // Survives a popup that Chrome dismisses when its active tab closes/changes.
   await chrome.storage.session.set({
-    paletteFocus: { token: crypto.randomUUID(), tabId: tab.id, at: Date.now() },
+    paletteFocus: { token: crypto.randomUUID(), action, tabId, at: Date.now() },
   });
 }
-async function closeAndFollow(ids) {
+async function closeOrganizerEntries(entries, windowId) {
+  const expected = new Map();
+  for (const page of entries) {
+    if (!/^https?:\/\//i.test(page.url)) continue;
+    for (const id of page.ids) if (Number.isInteger(id)) expected.set(id, page.url);
+  }
+  if (!expected.size) return 0;
+  return (await bulk.closeSelected([...expected.keys()], expected, windowId)).count;
+}
+async function saveOrganizer({ entries, close, windowId, destination }) {
+  if (!(await chrome.permissions.contains({ permissions: ['bookmarks'] })))
+    throw Error('Allow Chrome bookmark access to save.');
+  const { added, verified, rootId } = await saveLibrary(chrome, entries, destination);
+  const closed = close ? await closeOrganizerEntries(verified, windowId) : 0;
+  return { added, closed, rootId };
+}
+async function closeSelected(ids) {
   const result = await bulk.closeSelected(ids);
-  if (result.count) await followActiveTab().catch(() => {});
+  if (result.count) {
+    const [tab] = await chrome.tabs
+      .query({ active: true, lastFocusedWindow: true })
+      .catch(() => []);
+    if (tab && !tab.incognito) await rememberActionTab('close', tab.id).catch(() => {});
+  }
   return result;
 }
 async function restoreAndActivate(id) {
@@ -312,7 +383,7 @@ async function restoreAndActivate(id) {
   if (Number.isInteger(result.tabId)) {
     try {
       await activate(result.tabId);
-      await followActiveTab();
+      await rememberActionTab('restore', result.tabId).catch(() => {});
     } catch {
       result.activationError =
         'The tabs were restored, but Chrome could not bring the restored tab into view.';
@@ -337,13 +408,18 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     command: () => runCommand(message.name),
     'finish-preview': () => serial(() => finishPreview(Boolean(message.commit), message.token)),
     'prepare-close': () => serial(() => bulk.prepareClose(message.tabIds, message.keepers)),
-    'close-one': () => serial(() => closeAndFollow([message.tabId])),
-    'close-selected': () => serial(() => closeAndFollow(message.tabIds)),
+    'close-one': () => serial(() => closeSelected([message.tabId])),
+    'close-selected': () => serial(() => closeSelected(message.tabIds)),
+    'close-duplicates': () =>
+      serial(() => bulk.closeDuplicates(message.groups, message.windowId, message.unpinnedScope)),
     'close-tabs': () =>
       serial(() =>
         bulk.close(message.tabIds, { token: message.token, acknowledged: message.acknowledged }),
       ),
-    'undo-close': () => serial(() => restoreAndActivate(message.id)),
+    'undo-close': () =>
+      serial(() =>
+        message.activate === false ? bulk.undo(message.id) : restoreAndActivate(message.id),
+      ),
     'ack-palette-focus': () =>
       serial(async () => {
         const { paletteFocus } = await chrome.storage.session.get('paletteFocus');
@@ -352,11 +428,32 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       }),
     'group-tabs': () => serial(() => bulk.group(message.tabIds, message.groupId, message.title)),
     'split-tabs': () => serial(() => openSplitView(chrome, message.tabIds)),
+    'close-organizer': () =>
+      serial(async () => ({
+        closed: await closeOrganizerEntries(message.entries, message.windowId),
+      })),
+    'save-organizer': () => serial(() => saveOrganizer(message)),
+    // Older workers must never silently substitute the default library for a chosen folder.
+    'bookmark-organizer': () => serial(() => saveOrganizer(message)),
     'bookmark-folders': () => bulk.folders(),
     'bookmark-tabs': () =>
       serial(() => bulk.bookmark(message.tabIds, message.folderId, message.title)),
     'bookmark-draft': () => serial(() => bulk.bookmarkDraft(message.id)),
     history: () => historySearch(message.query),
+    'visit-tab': () =>
+      serial(async () => {
+        if (!workspacePath(sender.url) || !Number.isInteger(sender.tab?.id) || !message.url)
+          throw new Error('Open a tab from Organize or duplicate review.');
+        await activate(message.tabId, { expectedUrl: message.url, visitingFrom: sender.tab.id });
+      }),
+    'return-to-organizer': () =>
+      serial(async () => {
+        const { state, tabs } = await loadState();
+        const workspace = returnWorkspace(state, tabs, message.from);
+        if (!workspace || workspace.id !== message.workspaceId)
+          throw new Error('That workspace has closed or moved. Reopen Organize tabs.');
+        await activate(workspace.id, { expectedUrl: workspace.url });
+      }),
     activate: () =>
       serial(async () => {
         await activate(Number(message.tabId));
@@ -375,16 +472,30 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       serial(async () => {
         const old = await settings();
         const next = { ...old };
-        for (const key of ['currentWindow', 'pageText'])
+        for (const key of ['currentWindow', 'pageText', 'tabPreviews'])
           if (typeof message.settings?.[key] === 'boolean') next[key] = message.settings[key];
+        if (message.settings?.previewExcludedSites !== undefined)
+          next.previewExcludedSites = normalizeExcludedSites(message.settings.previewExcludedSites);
         if (['dark', 'light', 'system', 'chartroom', 'midnight'].includes(message.settings?.theme))
           next.theme = message.settings.theme;
         if (next.pageText && !(await chrome.permissions.contains({ origins: ORIGINS })))
           next.pageText = false;
+        if (next.tabPreviews && !(await chrome.permissions.contains({ origins: CAPTURE_ORIGINS })))
+          throw Error('Allow website access to enable tab previews.');
+        await thumbnails.configure(next);
         await chrome.storage.local.set({ settings: next });
         if (next.pageText !== old.pageText) await configureContext();
+        // Chrome can treat grants as overlapping. Preserve a remaining feature's
+        // website access until both optional features have been turned off.
+        if ((old.pageText || old.tabPreviews) && !next.pageText && !next.tabPreviews) {
+          if (await chrome.permissions.contains({ origins: CAPTURE_ORIGINS }))
+            await chrome.permissions.remove({ origins: CAPTURE_ORIGINS });
+          await chrome.permissions.remove({ origins: ORIGINS });
+        }
         return next;
       }),
+    'clear-tab-previews': () =>
+      serial(async () => thumbnails.clear((await settings()).tabPreviews)),
     'clear-context': () => serial(() => chrome.storage.session.remove('contexts')),
     shortcuts: () => chrome.tabs.create({ url: 'chrome://extensions/shortcuts' }),
   };
@@ -404,8 +515,9 @@ function runCommand(name) {
     return serial(() => command(name));
 }
 chrome.commands.onCommand.addListener((name) => runCommand(name)?.catch(console.warn));
-chrome.tabs.onActivated.addListener(({ tabId }) =>
-  serial(async () => {
+chrome.tabs.onActivated.addListener(({ tabId, windowId }) => {
+  void thumbnailsReady.then(() => thumbnails.activation(windowId));
+  return serial(async () => {
     const tab = await chrome.tabs.get(tabId).catch(() => null);
     if (!tab || tab.incognito) return;
     const { expectedActivations = [] } = await chrome.storage.session.get('expectedActivations');
@@ -421,9 +533,10 @@ chrome.tabs.onActivated.addListener(({ tabId }) =>
     const { state } = await loadState();
     touch(state, tabId);
     await saveState(state);
-  }),
-);
+  });
+});
 chrome.windows.onFocusChanged.addListener((windowId) => {
+  void thumbnailsReady.then(() => thumbnails.focus(windowId));
   if (windowId === chrome.windows.WINDOW_ID_NONE) return;
   serial(async () => {
     const [tab] = await chrome.tabs.query({ windowId, active: true });
@@ -453,6 +566,7 @@ chrome.tabs.onRemoved.addListener((id) => {
     const ids = [...removedTabs];
     removedTabs.clear();
     removalQueued = false;
+    void thumbnails.forget(ids);
     const { state } = await loadState();
     for (const id of ids) removeTab(state, id);
     await saveState(state);
@@ -461,8 +575,13 @@ chrome.tabs.onRemoved.addListener((id) => {
     await chrome.storage.session.set({ contexts });
   });
 });
-chrome.tabs.onReplaced.addListener((added, removed) =>
-  serial(async () => {
+chrome.tabs.onReplaced.addListener((added, removed) => {
+  return serial(async () => {
+    void thumbnails.forget([removed]);
+    if (thumbnails.enabled) {
+      const tab = await chrome.tabs.get(added).catch(() => null);
+      if (tab?.active) thumbnails.activation(tab.windowId);
+    }
     const { state = {} } = await chrome.storage.session.get('state');
     if (state.order) state.order = state.order.map((id) => (id === removed ? added : id));
     for (const field of ['seen', 'created'])
@@ -470,11 +589,19 @@ chrome.tabs.onReplaced.addListener((added, removed) =>
         state[field][added] = state[field][removed];
         delete state[field][removed];
       }
+    if (state.organizerReturns) {
+      for (const [visited, workspace] of Object.entries(state.organizerReturns)) {
+        if (Number(visited) === removed) delete state.organizerReturns[visited];
+        state.organizerReturns[Number(visited) === removed ? added : visited] =
+          workspace === removed ? added : workspace;
+      }
+    }
     state.cycle = null;
     await saveState(state);
-  }),
-);
+  });
+});
 chrome.tabs.onUpdated.addListener((id, change, tab) => {
+  void thumbnailsReady.then(() => thumbnails.updated(id, change, tab));
   if (!change.url && change.status !== 'loading') return;
   serial(async () => {
     const { contexts = {} } = await chrome.storage.session.get('contexts');
@@ -491,9 +618,20 @@ chrome.tabs.onUpdated.addListener((id, change, tab) => {
     }
   });
 });
-chrome.permissions.onRemoved.addListener(() => serial(configureContext));
+chrome.permissions.onRemoved.addListener((removed) => {
+  if (removed.origins?.length)
+    serial(async () => {
+      await syncThumbnailPermission();
+      if ((await settings()).pageText && !(await chrome.permissions.contains({ origins: ORIGINS })))
+        await configureContext();
+    });
+});
 chrome.runtime.onStartup.addListener(() =>
   serial(async () => {
+    if (thumbnails.enabled) {
+      const win = await chrome.windows.getLastFocused();
+      thumbnails.focus(win.focused ? win.id : chrome.windows.WINDOW_ID_NONE);
+    } else await thumbnails.clear(false);
     const { state } = await loadState();
     await saveState(state);
     await configureContext();

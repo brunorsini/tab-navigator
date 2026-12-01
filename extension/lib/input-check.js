@@ -62,14 +62,15 @@ export function inspectPageInputs() {
 
 export async function checkTabInput(api, tab) {
   const unknown = (reason) => ({ status: 'unknown', reason });
-  if (tab.discarded || tab.frozen) return unknown('Sleeping tab — left asleep.');
+  if (tab.discarded || tab.frozen)
+    return { ...unknown('Sleeping tab — left asleep.'), discarded: Boolean(tab.discarded) };
   if ((tab.pendingUrl && tab.pendingUrl !== tab.url) || tab.status === 'loading')
     return unknown('This tab is navigating or loading.');
   if (!/^https?:\/\//.test(tab.url || ''))
     return unknown('Chrome does not allow this page to be checked.');
   const origin = `${new URL(tab.url).origin}/*`;
   if (!api.scripting || !(await api.permissions.contains({ origins: [origin] }).catch(() => false)))
-    return unknown('Website access has not been granted.');
+    return { ...unknown('Website access has not been granted.'), noSiteAccess: true };
   let timer;
   try {
     const responses = await Promise.race([

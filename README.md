@@ -2,38 +2,35 @@
 
 # Tab Navigator
 
-Find your way through a sea of tabs. A fast, keyboard-friendly Chrome extension for searching, switching, and organizing tabs — with everything processed locally.
+Find open tabs by title or address, jump back to a recent tab, or bookmark and close a group of pages. Search and organization run locally in Chrome.
 
 [![Checks](https://github.com/brunorsini/tab-navigator/actions/workflows/checks.yml/badge.svg)](https://github.com/brunorsini/tab-navigator/actions/workflows/checks.yml)
 [Releases](https://github.com/brunorsini/tab-navigator/releases) · [User guide](docs/usage.md) · [Privacy](PRIVACY.md) · [Report a bug](https://github.com/brunorsini/tab-navigator/issues)
 
-[![Play the 41-second Tab Navigator tour](extension/media/tour-poster.jpg)](https://brunorsini.github.io/tab-navigator/extension/tour.html)
+[![Watch the three Tab Navigator lessons](extension/media/tour-poster.jpg)](https://brunorsini.github.io/tab-navigator/extension/tour.html)
 
-[Watch the narrated tour](https://brunorsini.github.io/tab-navigator/extension/tour.html) · [Download the source ZIP with the tour](https://github.com/brunorsini/tab-navigator/archive/refs/heads/main.zip). Extract the ZIP and load its **extension** folder in Chrome. The tour opens on first install and you can replay it from Settings.
+The narrated tour opens on first install and is available in Settings. [Watch the tour online](https://brunorsini.github.io/tab-navigator/extension/tour.html).
 
 ## What it does
 
-- **Find a tab:** search titles, URLs, and tab groups; optionally include browsing history or loaded page text.
-- **Switch quickly:** jump to the last tab or preview a stable list of recently used tabs.
-- **Organize results:** select individual tabs or every match, then close, group, or bookmark them.
-- **Undo closures:** each close action has a separate Restore button and a one-minute countdown.
-- **Review duplicates:** compare copies side by side, with possible unsaved input kept open by default.
-- **Pair two tabs:** use Chrome's native split view where the browser supports it.
-
-Exact matches come first, followed by clearly relevant results ordered by recent use. Domain grouping keeps related sites together. Results stay stable while you navigate or select.
+- **Search tabs.** Type a title, address, or Chrome tab group. Add browsing history for that search or enable local page-text search in Settings.
+- **Switch back.** Jump straight to the last tab or cycle through recent tabs. The order stays fixed while you choose.
+- **Work through a group.** Explore the tab map by topic, site, or time since last use. Open a slice to work on just those tabs. For example, you can bookmark old Google Search tabs while keeping Photos and Gmail open.
+- **Close duplicates.** See which tabs share an exact address. Close extra copies in one click or choose which copy stays. Each batch can be reopened for one minute.
+- **Work with individual results.** Close, group, or bookmark checked tabs. Compatible versions of Chrome can also open two selected tabs in split view.
 
 ## Install
 
-**The Chrome Web Store listing is not published yet.** Until then:
+To install the GitHub release in Chrome 127 or later, follow these steps.
 
-1. Download `tab-navigator-1.7.0.zip` from [Releases](https://github.com/brunorsini/tab-navigator/releases/latest) and extract it into a permanent folder.
+1. Download the extension ZIP (`tab-navigator-<version>.zip`) from [Releases](https://github.com/brunorsini/tab-navigator/releases/latest) and extract it into a permanent folder.
 2. Open `chrome://extensions` and enable **Developer mode**.
 3. Choose **Load unpacked** and select the extracted folder containing `manifest.json`.
 4. Pin **Tab Navigator** from Chrome's extensions menu.
 
-Requires Chrome 127 or later. Native split view requires Chrome 155+ and is checked at runtime. Loading the extension needs no Node.js, dependency installation, or build step. Developers can load the repository's `extension/` folder directly.
+Split view requires Chrome 155 or later. The GitHub release runs directly from the extracted folder. For development, load the repository's `extension/` folder.
 
-## Default Keyboard shortcuts
+## Default keyboard shortcuts
 
 | Action          | macOS              | Windows / Linux  |
 | --------------- | ------------------ | ---------------- |
@@ -50,11 +47,11 @@ Change shortcuts at `chrome://extensions/shortcuts`. Other apps or extensions ca
 
 ## Privacy
 
-**We collect no data from your use of Tab Navigator.** The extension searches your tabs on your device. We never receive your searches, browsing history, or page text. There are no accounts, analytics, ads, or remote code.
+**Your browsing data stays in Chrome.** The developer never receives your searches, browsing history, page text, or tab previews. The extension has no accounts, analytics, ads, or remote code.
 
-You choose when to include browsing history in a search. Page-text search is off by default and requires website access. Tab Navigator asks for bookmark access when you choose to save bookmarks. It does not run in incognito.
+You choose when to include browsing history in a search. Page-text search and screenshot previews are separate opt-in settings that require website access. You can exclude sites from previews. Saving bookmarks requests bookmark access, and Chrome may sync them according to your settings. Tab Navigator is disabled in incognito.
 
-The local recovery journal stores closed-tab addresses for Undo; pending bookmark selections are also stored locally until completed or discarded. Restore reopens addresses and tab organization, **not unsaved form contents or page state**. The [privacy notice](PRIVACY.md) describes every stored data category and its retention.
+Undo reopens a saved address with its tab position and group when available. It cannot recover unsaved edits. Read about local storage, retention, and controls in the [privacy notice](PRIVACY.md).
 
 ## Support
 

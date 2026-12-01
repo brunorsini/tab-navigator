@@ -13,6 +13,16 @@
       .trim();
   const excluded =
     'script,style,noscript,input,textarea,select,[contenteditable]:not([contenteditable="false"]),[hidden],[aria-hidden="true"],[data-relay-private]';
+  function textWalker(root) {
+    return document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        const parent = node.parentElement;
+        return parent && !parent.closest(excluded) && node.textContent.trim()
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_REJECT;
+      },
+    });
+  }
   function capture() {
     clearTimeout(timer);
     if (stopped || document.visibilityState !== 'visible') return;
@@ -23,28 +33,29 @@
     last = Date.now();
     const root = document.body;
     if (!root) return;
-    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-      acceptNode(node) {
-        const parent = node.parentElement;
-        if (!parent || parent.closest(excluded) || !node.textContent.trim())
-          return NodeFilter.FILTER_REJECT;
-        return NodeFilter.FILTER_ACCEPT;
-      },
-    });
+    const walker = textWalker(root);
     let text = '',
       count = 0,
       spent = 0;
     const token = ++generation,
       url = location.href;
-    const headings = [...root.querySelectorAll('h1,h2,h3')]
-      .slice(0, 24)
-      .filter((node) => !node.closest(excluded))
-      .map((node) => clean(node.textContent))
+    // Read heading fragments through the same privacy filter as body text.
+    const skipBody = root.closest(excluded) || document.designMode === 'on';
+    const headings = (skipBody ? [] : [...root.querySelectorAll('h1,h2,h3')].slice(0, 24))
+      .filter((heading) => !heading.closest(excluded))
+      .map((heading) => {
+        const fragments = textWalker(heading);
+        let value = '',
+          fragment;
+        while (value.length < 1800 && (fragment = fragments.nextNode()))
+          value += ' ' + fragment.textContent.slice(0, 1800 - value.length);
+        return clean(value);
+      })
+      .filter(Boolean)
       .join(' · ')
       .slice(0, 1800);
-    const description =
-      document.querySelector('meta[name="description"],meta[property="og:description"]')?.content ||
-      '';
+    const meta = document.querySelector('meta[name="description"],meta[property="og:description"]');
+    const description = meta && !meta.closest(excluded) ? meta.content.slice(0, 600) : '';
     // Scan loaded page text in short idle slices, including text near the end of articles.
     // Never block input for a full-document scan or index unbounded infinite feeds.
     const defer = (callback) =>
@@ -67,7 +78,7 @@
         count < 12000 &&
         spent < 200
       ) {
-        const node = walker.nextNode();
+        const node = skipBody ? null : walker.nextNode();
         if (!node) {
           exhausted = true;
           break;

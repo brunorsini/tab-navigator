@@ -3,58 +3,112 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <meta name="theme-color" content="#102f35" />
-    <title>Tab Navigator — Watch the tour</title>
+    <title>Tab Navigator · Sailor’s tour</title>
     <style>
       :root {
         color-scheme: dark;
-        background: #102f35;
-        color: #faedd2;
-        font-family: system-ui, sans-serif;
+        font:
+          16px system-ui,
+          sans-serif;
+        background: #15373b;
+        color: #fcf8ed;
+      }
+      * {
+        box-sizing: border-box;
       }
       body {
         margin: 0;
-        min-height: 100svh;
-        display: grid;
-        place-items: center;
       }
       main {
-        width: min(1040px, 92vw);
-        padding: 2rem 0;
+        width: min(1060px, 94vw);
+        margin: clamp(24px, 5vh, 70px) auto;
       }
       h1 {
         font:
-          normal clamp(2rem, 6vw, 4.4rem)/1.07 Georgia,
+          normal clamp(34px, 5vw, 52px)/1.12 Georgia,
           serif;
-        margin: 0 0 1rem;
+        margin: 0 0 20px;
       }
-      p {
-        color: #bbdbc1;
-        line-height: 1.5;
+      nav {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin: 0 0 14px;
+      }
+      button {
+        font: inherit;
+        color: #e4ece4;
+        background: transparent;
+        border: 1px solid #809c95;
+        border-radius: 30px;
+        padding: 9px 16px;
+        cursor: pointer;
+      }
+      button[aria-pressed='true'] {
+        background: #e9eedb;
+        color: #15373b;
+      }
+      button span {
+        font-variant-numeric: tabular-nums;
+        font-size: 0.85em;
+        margin-right: 5px;
+      }
+      button:focus-visible {
+        outline: 3px solid #edbd79;
+        outline-offset: 2px;
+      }
+      .playback {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 14px;
+      }
+      .playback label {
+        cursor: pointer;
       }
       video {
-        display: block;
         width: 100%;
+        display: block;
         aspect-ratio: 16/9;
-        box-sizing: border-box;
-        border: 1px solid #648784;
-        border-radius: 12px;
-        background: #0c242a;
+        border-radius: 10px;
+        background: #f4f2e9;
       }
     </style>
+    <script src="tour-chapters.js" defer></script>
   </head>
   <body>
     <main>
       <h1>Take a tour with the sailor.</h1>
-      <p>Find the ferry schedule, copy the time, and jump back to your itinerary in 41 seconds.</p>
+      <nav aria-label="Choose a lesson">
+        <button type="button" data-clip="find-a-tab" data-poster="tour-poster" aria-pressed="true">
+          <span>1</span> Find an open tab
+        </button>
+        <button type="button" data-clip="last-tab" data-poster="last-tab" aria-pressed="false">
+          <span>2</span> Return to your last tab
+        </button>
+        <button
+          type="button"
+          data-clip="vertical-tabs"
+          data-poster="vertical-tabs"
+          aria-pressed="false"
+        >
+          <span>3</span> Chrome tip · Vertical tabs
+        </button>
+      </nav>
       <video
         controls
         playsinline
         preload="metadata"
         poster="media/tour-poster.jpg"
-        aria-label="Tab Navigator onboarding tour with narration and on-screen captions"
-        src="media/tour.mp4"
+        src="media/find-a-tab.mp4"
+        aria-label="Find an open tab"
       ></video>
+      <div class="playback">
+        <label><input type="checkbox" id="autoplay-next" /> Play next lesson automatically</label>
+        <button type="button" id="continue">Next · Return to your last tab →</button>
+      </div>
     </main>
   </body>
 </html>

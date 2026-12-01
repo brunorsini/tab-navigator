@@ -4,6 +4,7 @@ import { closeReviews } from './close-review.js';
 import { checkTabInput } from './input-check.js';
 import { loadBookmarkDraft, saveBookmarkDraft } from './bookmark-draft.js';
 import { UNDO_DURATION, undoExpiry } from './undo-time.js';
+import { bookmarkFolders } from './organizer.js';
 export function bulkActions(api) {
   const reviews = closeReviews(api);
   const getJournal = async () =>
@@ -11,25 +12,32 @@ export function bulkActions(api) {
       (batch) => undoExpiry(batch) > Date.now(),
     );
   const save = (closedBatches) => api.storage.local.set({ closedBatches });
-  const liveTabs = async (ids) => {
+  const liveTabs = async (ids, allowEmpty = false) => {
     if (!Array.isArray(ids) || !ids.length) throw new Error('Select at least one open tab.');
     const wanted = new Set(ids.filter(Number.isInteger));
     const tabs = (await api.tabs.query({})).filter(
       (tab) => wanted.has(tab.id) && !tab.incognito && !tab.url?.startsWith(api.runtime.getURL('')),
     );
-    if (!tabs.length) throw new Error('Those tabs are no longer open.');
+    if (!tabs.length && !allowEmpty) throw new Error('Those tabs are no longer open.');
     return tabs;
   };
   async function undoInfo() {
     const batches = await getJournal();
     return batches
-      .map((batch) => ({
-        id: batch.id,
-        at: batch.at,
-        expiresAt: undoExpiry(batch),
-        count: batch.tabs.filter((tab) => tab.status !== 'restored' && tab.status !== 'not-closed')
-          .length,
-      }))
+      .map((batch) => {
+        const remaining = batch.tabs.filter(
+          (tab) => tab.status !== 'restored' && tab.status !== 'not-closed',
+        );
+        return {
+          id: batch.id,
+          at: batch.at,
+          expiresAt: undoExpiry(batch),
+          count: remaining.length,
+          preview: remaining
+            .slice(0, 3)
+            .map((tab) => ({ title: tab.title?.trim() || '', url: tab.url })),
+        };
+      })
       .filter((batch) => batch.count);
   }
   async function prepareClose(ids, keepers) {
@@ -39,20 +47,77 @@ export function bulkActions(api) {
     if (!Number.isInteger(id)) throw Error('Choose an open tab to close.');
     return closeSelected([id]);
   }
-  async function closeSelected(ids) {
-    return performClose(ids, null, true);
+  async function closeSelected(ids, expectedUrls, windowId) {
+    return performClose(ids, { expectedUrls, windowId });
   }
   async function close(ids, approval) {
-    return performClose(ids, approval, false);
+    return performClose(ids, { review: approval || {} });
   }
-  async function performClose(ids, approval, explicit) {
-    const selected = await liveTabs(ids);
-    // A manual Close in search is the user's final instruction. Only the
-    // suggested duplicate-cleanup flow uses the conservative review checks.
-    const { eligible: tabs, rejected } = explicit
-      ? { eligible: selected, rejected: [] }
-      : await reviews.authorize(selected, approval);
-    if (!tabs.length) return { count: 0, skipped: selected.length, protected: rejected };
+  async function closeDuplicates(groups, windowId, unpinnedScope = false) {
+    const expectedUrls = new Map();
+    const keepers = new Map();
+    const approvedProtected = new Map();
+    const lifecycle = { loaded: 0, unloaded: 0 };
+    for (const { url, keepIds, closeIds, closeAll, protectedIds = [] } of groups) {
+      if (!/^https?:\/\//.test(url) || !Array.isArray(keepIds) || !Array.isArray(closeIds))
+        continue;
+      const targets = new Set(closeIds.filter(Number.isInteger));
+      const all = closeAll === true && !keepIds.length && targets.size >= 2;
+      if (!all && !keepIds.length) continue;
+      if (!all) keepers.set(url, keepIds);
+      const approved = new Set(protectedIds);
+      for (const id of targets) {
+        expectedUrls.set(id, url);
+        if (all || approved.has(id)) approvedProtected.set(id, url);
+      }
+    }
+    if (!expectedUrls.size) return { count: 0, skipped: 0, protected: [], lifecycle };
+    const result = await performClose([...expectedUrls.keys()], {
+      expectedUrls,
+      keepers,
+      approvedProtected,
+      windowId,
+      unpinnedScope,
+      lifecycle,
+    });
+    return { ...result, lifecycle };
+  }
+  async function hasKeeper(ids, url, wanted, windowId, unpinnedScope) {
+    for (const id of ids) {
+      if (wanted.has(id)) continue;
+      const tab = await api.tabs.get(id).catch(() => null);
+      if (
+        tab?.url === url &&
+        !tab.pendingUrl &&
+        !tab.incognito &&
+        (!unpinnedScope || !tab.pinned) &&
+        (windowId == null || tab.windowId === windowId)
+      )
+        return true;
+    }
+    return false;
+  }
+  async function performClose(
+    ids,
+    { review, expectedUrls, keepers, approvedProtected, windowId, unpinnedScope, lifecycle },
+  ) {
+    const live = await liveTabs(ids, Boolean(expectedUrls));
+    const canCloseState = (tab) =>
+      (!tab.pinned && !tab.active && !tab.audible) || approvedProtected?.get(tab.id) === tab.url;
+    const selected = expectedUrls
+      ? live.filter(
+          (t) =>
+            canCloseState(t) &&
+            (windowId == null || t.windowId === windowId) &&
+            !t.pendingUrl &&
+            expectedUrls.get(t.id) === t.url,
+        )
+      : live;
+    const { eligible: tabs, rejected } = review
+      ? await reviews.authorize(selected, review)
+      : { eligible: selected, rejected: [] };
+    const requested = expectedUrls ? ids.length : selected.length;
+    if (!tabs.length) return { count: 0, skipped: requested, protected: rejected };
     if (
       tabs.some(
         (tab) => !/^(https?:|file:|chrome:|about:blank)/.test(tab.pendingUrl || tab.url || ''),
@@ -108,52 +173,64 @@ export function bulkActions(api) {
           continue;
         }
         const approval = approvals.get(row.originalId);
-        if (approval?.keeperIds) {
-          const keepers = await Promise.all(
-            approval.keeperIds.map((id) => api.tabs.get(id).catch(() => null)),
-          );
-          if (
-            !keepers.some((tab) => tab?.url === row.url && !tab.pendingUrl && !wanted.has(tab.id))
-          ) {
-            row.status = 'not-closed';
-            rejected.push({
-              tabId: row.originalId,
-              reason: 'The copy to keep is no longer available.',
-            });
-            continue;
-          }
-        }
-        if (!explicit) {
+        if (review || keepers) {
           const check = await checkTabInput(api, current);
+          // Inline Close is explicit. Check accessible live pages for edits, without
+          // requesting site access or waking discarded tabs to perform a scan.
+          const allowedUnchecked = keepers && (check.noSiteAccess || check.discarded);
           if (
             check.status !== 'clear' &&
-            !(approval.acknowledged && check.status === approval.status)
+            !allowedUnchecked &&
+            !(approval?.acknowledged && check.status === approval.status)
           ) {
             row.status = 'not-closed';
             rejected.push({ tabId: row.originalId, reason: check.reason });
             continue;
           }
         }
-        const latest = await api.tabs.get(row.originalId).catch(() => null);
-        if (!latest || (latest.pendingUrl || latest.url) !== row.url) {
+        const keeperIds = keepers?.get(row.url) || approval?.keeperIds;
+        if (keeperIds && !(await hasKeeper(keeperIds, row.url, wanted, windowId, unpinnedScope))) {
+          row.status = 'not-closed';
+          rejected.push({
+            tabId: row.originalId,
+            reason: 'The copy to keep is no longer available.',
+          });
+          continue;
+        }
+        const validTarget = (tab) =>
+          tab &&
+          !tab.incognito &&
+          (windowId == null || tab.windowId === windowId) &&
+          (!expectedUrls || (!tab.pendingUrl && tab.windowId === row.windowId)) &&
+          (!expectedUrls || canCloseState(tab)) &&
+          (tab.pendingUrl || tab.url) === row.url;
+        let latest = await api.tabs.get(row.originalId).catch(() => null);
+        if (!validTarget(latest)) {
           row.status = 'not-closed';
           continue;
         }
         if (windowCounts.get(row.windowId) <= 1) {
           await api.tabs.create({ windowId: row.windowId, active: false });
           windowCounts.set(row.windowId, 2);
+          latest = await api.tabs.get(row.originalId).catch(() => null);
+          if (!validTarget(latest)) {
+            row.status = 'not-closed';
+            continue;
+          }
         }
         await api.tabs.remove(row.originalId);
         windowCounts.set(row.windowId, windowCounts.get(row.windowId) - 1);
         row.status = 'closed';
         closed++;
+        if (lifecycle && typeof latest.discarded === 'boolean')
+          lifecycle[latest.discarded ? 'unloaded' : 'loaded']++;
       } catch {
         row.status = 'not-closed';
       }
     }
     batch.expiresAt = Date.now() + UNDO_DURATION;
     await save(batches);
-    return { count: closed, skipped: selected.length - closed, protected: rejected };
+    return { count: closed, skipped: requested - closed, protected: rejected };
   }
   async function undo(id) {
     const batches = await getJournal();
@@ -231,7 +308,10 @@ export function bulkActions(api) {
         item.tabs.some((row) => !['restored', 'not-closed'].includes(row.status)),
       ),
     );
-    return { count: restored, failed, ...target };
+    const restoredTabs = batch.tabs
+      .filter((row) => row.status === 'restored' && Number.isInteger(row.restoredId))
+      .map(({ originalId, restoredId, url }) => ({ originalId, restoredId, url }));
+    return { count: restored, failed, restoredTabs, ...target };
   }
   async function group(ids, groupId, title) {
     const tabs = await liveTabs(ids);
@@ -260,16 +340,7 @@ export function bulkActions(api) {
   async function folders() {
     if (!(await api.permissions.contains({ permissions: ['bookmarks'] })))
       throw new Error('Allow bookmark access to choose a folder.');
-    const result = [];
-    const walk = (nodes, path = '') =>
-      nodes.forEach((node) => {
-        if (node.url || node.unmodifiable) return;
-        const label = [path, node.title].filter(Boolean).join(' / ');
-        if (node.id !== '0') result.push({ id: node.id, title: label || 'Bookmarks' });
-        walk(node.children || [], label);
-      });
-    walk(await api.bookmarks.getTree());
-    return result;
+    return bookmarkFolders(await api.bookmarks.getTree());
   }
   async function bookmark(ids, folderId, title) {
     const tabs = await liveTabs(ids);
@@ -346,6 +417,7 @@ export function bulkActions(api) {
     prepareClose,
     closeOne,
     closeSelected,
+    closeDuplicates,
     close,
     undo,
     undoInfo,

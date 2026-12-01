@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdir, mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
+import { displayUrl } from '../extension/lib/search.js';
 
 const root = resolve(import.meta.dirname, '..');
 const output = join(root, 'test-results');
@@ -13,6 +14,8 @@ const context = await chromium.launchPersistentContext(profile, {
   headless: true,
   viewport: { width: 1000, height: 950 },
   args: [
+    '--screen-info={1600x1200}',
+    '--window-size=1250,1000',
     `--disable-extensions-except=${join(root, 'extension')}`,
     `--load-extension=${join(root, 'extension')}`,
   ],
@@ -286,6 +289,7 @@ try {
     clip: { x: 0, y: 0, width: 620, height: 584 },
   });
   await options.reload();
+  await options.locator('html[data-theme="light"]').waitFor();
   assert.equal(await options.locator('#theme').inputValue(), 'light');
   await options.locator('#theme').selectOption('dark');
   await options.getByText('Saved.', { exact: true }).waitFor();
@@ -506,6 +510,408 @@ try {
     await themePopup.locator('main').screenshot({ path: join(output, `search-${theme}.png`) });
   }
   check('Both new appearance choices persist and apply to search, settings, and duplicate review');
+
+  await historyPopup.close();
+  // Keep a browser tab active behind the palette and give the results several screens of rows.
+  await context.route('https://archive.example.org/issue/*', (route) => {
+    const issue = new URL(route.request().url()).pathname.split('/').pop();
+    return route.fulfill({
+      contentType: 'text/html',
+      body: `<title>Reading list · Issue ${Number(issue)}</title>`,
+    });
+  });
+  await options.evaluate(
+    async (recentUrls) => {
+      for (let issue = 1; issue <= 24; issue++)
+        await chrome.tabs.create({
+          url: `https://archive.example.org/issue/${issue}`,
+          active: false,
+        });
+      const tabs = await chrome.tabs.query({});
+      for (const url of recentUrls) {
+        const result = await chrome.runtime.sendMessage({
+          type: 'activate',
+          tabId: tabs.find((tab) => tab.url === url).id,
+        });
+        if (!result.ok) throw new Error(result.error);
+      }
+    },
+    [fixtures[1][0], fixtures[4][0], fixtures[5][0], fixtures[2][0], fixtures[3][0]],
+  );
+  await themePopup.reload();
+  const list = themePopup.locator('#results');
+  const currentUrl = () =>
+    options.evaluate(
+      async () => (await chrome.tabs.query({ active: true, lastFocusedWindow: true }))[0].url,
+    );
+  const selectedRow = list.locator('[aria-selected="true"]');
+  const selectedTitle = selectedRow.locator('.result-title');
+  const latestUndo = themePopup.locator('#undo-bars .undo-latest');
+  const olderCloses = themePopup.locator('#undo-bars .undo-history');
+  const rowTitles = list.locator('.result-title');
+  await waitFor(
+    async () => (await rowTitles.first().textContent()) === fixtures[3][1],
+    'current tab first',
+  );
+  assert.equal(await selectedTitle.textContent(), fixtures[2][1]);
+  await themePopup.locator('.origin-ledge').getByText('Current tab', { exact: true }).waitFor();
+  await options.locator('#theme').selectOption('dark');
+  await themePopup.locator('html[data-theme="dark"]').waitFor();
+  await themePopup
+    .locator('main')
+    .screenshot({ path: join(output, 'navigator-opening-favicons.png') });
+  const openToolbar = async () => {
+    await options.evaluate(() => chrome.action.openPopup());
+    return options.waitForFunction(() => {
+      const view = chrome.extension.getViews({ type: 'popup' })[0];
+      return view?.document.querySelector('.destination-heading') && view;
+    });
+  };
+  const toolbar = await openToolbar();
+  const toolbarLayout = await toolbar.evaluate((palette) => {
+    const results = palette.document.querySelector('#results');
+    const bounds = results.getBoundingClientRect();
+    const destinations = [...results.querySelectorAll('.result:not([data-origin])')];
+    const visible = destinations.filter((row) => {
+      const box = row.getBoundingClientRect();
+      return box.top >= bounds.top && box.bottom <= Math.min(bounds.bottom, palette.innerHeight);
+    }).length;
+    const columns = (row) =>
+      ['.pick-tab', '.site-icon', '.result-title'].map(
+        (selector) => row.querySelector(selector).getBoundingClientRect().left,
+      );
+    const current = results.querySelector('[data-origin]');
+    const currentBox = current.getBoundingClientRect();
+    const checkbox = current.querySelector('.pick-tab').getBoundingClientRect();
+    const arrow = current.querySelector('.origin-up').getBoundingClientRect();
+    const shoulder = current.querySelector('.origin-contour path');
+    const opposite = current.querySelector('.origin-contour use');
+    const mirrored =
+      opposite.getAttribute('href') === '#' + shoulder.id &&
+      [0, 0.15, 0.3, 0.45].every((fraction) => {
+        const point = shoulder.getPointAtLength(fraction * shoulder.getTotalLength());
+        const left = point.matrixTransform(shoulder.getScreenCTM());
+        const right = point.matrixTransform(opposite.getScreenCTM());
+        return (
+          Math.abs(left.x - currentBox.left - (currentBox.right - right.x)) <= 1 &&
+          Math.abs(left.y - right.y) <= 1
+        );
+      });
+    const headings = ['.origin-label', '.destination-heading'].map((selector) => {
+      const text = palette.document.createRange();
+      text.selectNodeContents(results.querySelector(selector));
+      return text.getBoundingClientRect().left;
+    });
+    return {
+      visible,
+      current: columns(current),
+      destinations: destinations.map(columns),
+      headings,
+      mirrored,
+      leadingInset: checkbox.left - currentBox.left,
+      trailingInset: currentBox.right - arrow.right,
+      checkboxOpacity: palette.getComputedStyle(current.querySelector('.pick-tab')).opacity,
+    };
+  });
+  assert(toolbarLayout.visible >= 7);
+  assert(toolbarLayout.mirrored, 'the left and right shoulders mirror each other');
+  for (const columns of toolbarLayout.destinations)
+    assert.deepEqual(columns, toolbarLayout.current);
+  assert(
+    toolbarLayout.leadingInset >= 20,
+    'leave room for the curved shoulder before the checkbox',
+  );
+  assert(
+    Math.abs(toolbarLayout.leadingInset - toolbarLayout.trailingInset) <= 1,
+    'the checkbox and up-arrow have the same inset from either end',
+  );
+  for (const left of toolbarLayout.headings)
+    assert(Math.abs(left - toolbarLayout.current[0]) <= 1, 'section labels align with checkboxes');
+  assert.equal(toolbarLayout.checkboxOpacity, '1', 'the current checkbox is visible at rest');
+  await toolbar.evaluate((view) => view.close());
+  check(
+    `The toolbar popup aligns checkbox, favicon, and title at ${toolbarLayout.current.join(', ')} CSS px and fits seven complete destinations`,
+  );
+  const originRow = list.locator('[data-origin]');
+  const originBounds = await originRow.boundingBox();
+  await originRow.hover();
+  assert.equal(
+    await originRow.locator('.row-close').evaluate((b) => getComputedStyle(b).opacity),
+    '1',
+  );
+  assert.deepEqual(
+    await originRow.boundingBox(),
+    originBounds,
+    'hovering keeps the tab shape still',
+  );
+  await themePopup.locator('#search').hover();
+  await themePopup.locator('#search').press('ArrowUp');
+  assert.equal(await originRow.getAttribute('aria-selected'), 'true');
+  assert.deepEqual(
+    await originRow.boundingBox(),
+    originBounds,
+    'keyboard focus keeps the same shoulders',
+  );
+  await themePopup.locator('#search').press('ArrowDown');
+  const selectionGeometry = () =>
+    list.evaluate((element) => {
+      const bounds = element.getBoundingClientRect();
+      const rows = [...element.querySelectorAll('.result')]
+        .map((row) => {
+          const rect = row.getBoundingClientRect();
+          return { id: row.id, top: rect.top, bottom: rect.bottom };
+        })
+        .filter((row) => row.bottom > bounds.top && row.top < bounds.bottom);
+      return { top: bounds.top, bottom: bounds.bottom, scroll: element.scrollTop, rows };
+    });
+  const selectionInput = themePopup.locator('#search');
+  await selectionInput.press('ArrowDown');
+  await selectionInput.press('ArrowDown');
+  const enterTarget = await selectionInput.getAttribute('aria-activedescendant');
+  const captureSelection = async (name) => {
+    await themePopup.locator('.wordmark').hover();
+    await themePopup.locator('main').screenshot({ path: join(output, name) });
+  };
+  for (const offset of [0, 760]) {
+    await list.evaluate(async (element, top) => {
+      element.scrollTop = top;
+      await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    }, offset);
+    const before = await selectionGeometry();
+    assert.equal(before.scroll, offset);
+    const visible = before.rows.filter(
+      (row) => row.top >= before.top && row.bottom <= before.bottom,
+    );
+    const [first, second] = visible.slice(1, 3).map(({ id }) => list.locator('#' + id));
+    if (!offset) await captureSelection('tab-selection-none.png');
+    const expectSelection = async (count) => {
+      assert.equal(
+        await themePopup.locator('#selection-count').textContent(),
+        count ? `${count} selected` : '',
+      );
+      assert.deepEqual(
+        await selectionGeometry(),
+        before,
+        `Selecting ${count} at scroll ${offset} keeps every result in place`,
+      );
+    };
+    await first.locator('.pick-tab').click();
+    await expectSelection(1);
+    if (!offset) await captureSelection('tab-selection-one.png');
+    const split = themePopup.locator('#split-tabs');
+    await split.hover();
+    const reason = themePopup.locator('#split-hint');
+    assert(await reason.isVisible());
+    assert.equal(await split.getAttribute('aria-disabled'), 'true');
+    await themePopup.locator('#bookmark-tabs').focus();
+    await themePopup.keyboard.press('Tab');
+    assert(await split.evaluate((button) => document.activeElement === button));
+    await selectionInput.hover();
+    assert(await reason.isVisible(), 'the split-view reason is also visible with keyboard focus');
+    await themePopup.keyboard.press('Enter');
+    await expectSelection(1);
+    await second.click({ modifiers: [process.platform === 'darwin' ? 'Meta' : 'Control'] });
+    await expectSelection(2);
+    if (!offset) await captureSelection('tab-selection-actions.png');
+    await themePopup.locator('#group-tabs').click();
+    assert(
+      await themePopup
+        .locator('#destination')
+        .evaluate((control) => document.activeElement === control),
+    );
+    await themePopup.keyboard.press('Shift+Tab');
+    assert(
+      await themePopup
+        .locator('#action-confirm')
+        .evaluate((control) => document.activeElement === control),
+    );
+    await themePopup.keyboard.press('Escape');
+    await expectSelection(2);
+    assert(await selectionInput.evaluate((control) => document.activeElement === control));
+    assert.equal(await selectionInput.getAttribute('aria-activedescendant'), enterTarget);
+    await selectionInput.press(selectKey);
+    await expectSelection(3);
+    await themePopup.locator('#clear-selection').click();
+    await expectSelection(0);
+    await themePopup.locator('#select-all').click();
+    assert.deepEqual(await selectionGeometry(), before);
+    await themePopup.locator('#clear-selection').click();
+    await expectSelection(0);
+  }
+  // Arrows intentionally bring their target into view. Checking that distant
+  // target must leave the viewport exactly where keyboard navigation put it.
+  for (let i = 0; i < 18; i++) await selectionInput.press('ArrowDown');
+  const keyboardPosition = await selectionGeometry();
+  assert(keyboardPosition.scroll > 500);
+  await selectionInput.press(selectKey);
+  assert.deepEqual(await selectionGeometry(), keyboardPosition);
+  await selectionInput.press(selectKey);
+  assert.deepEqual(await selectionGeometry(), keyboardPosition);
+  const originalViewport = themePopup.viewportSize();
+  await themePopup.setViewportSize({ width: 360, height: 600 });
+  const narrowBounds = await selectionGeometry();
+  await selectionInput.press(selectKey);
+  const actions = themePopup.locator('#bulk-bar');
+  assert(await actions.isVisible());
+  assert(
+    await actions.evaluate((bar) =>
+      [...bar.querySelectorAll('button')].every((button) => {
+        const { left, right } = button.getBoundingClientRect();
+        return left >= 0 && right <= innerWidth;
+      }),
+    ),
+  );
+  assert.deepEqual(await selectionGeometry(), narrowBounds);
+  await selectionInput.press(selectKey);
+  assert.deepEqual(await selectionGeometry(), narrowBounds);
+  await themePopup.setViewportSize(originalViewport);
+  await list.evaluate((element) => {
+    element.scrollTop = 0;
+  });
+  check(
+    'Checkboxes, modifier clicks, keyboard selection, Select all and Clear preserve result pixels at the top and deep in the list',
+  );
+  const listPosition = () => list.evaluate((element) => element.scrollTop);
+  const undoToggle = themePopup.locator('.undo-history-toggle');
+  const closeResult = async (row) => {
+    const address =
+      (await row.getAttribute('data-origin')) != null
+        ? displayUrl(await currentUrl())
+        : await row.locator('.result-url').textContent();
+    await row.hover();
+    await row.locator('.row-close').click();
+    await waitFor(
+      async () => (await latestUndo.textContent()).includes(address),
+      'closed tab identified by address',
+    );
+  };
+  await closeResult(list.getByRole('option').filter({ hasText: fixtures[2][1] }));
+  await closeResult(list.getByRole('option').filter({ hasText: fixtures[5][1] }));
+  assert.equal(
+    await currentUrl(),
+    fixtures[3][0],
+    'two background closes leave the active tab alone',
+  );
+  assert.equal(await selectedTitle.textContent(), fixtures[4][1]);
+  assert.equal(
+    await listPosition(),
+    0,
+    'closing twice keeps the pointer and highlight in recent results',
+  );
+  assert.equal(await undoToggle.getAttribute('aria-expanded'), 'false');
+  assert.equal(await olderCloses.isVisible(), false);
+  await themePopup.locator('main').screenshot({ path: join(output, 'close-tabs-undo.png') });
+  await undoToggle.click();
+  const earlierUndo = olderCloses.locator('.undo-action').filter({ hasText: fixtures[2][1] });
+  await earlierUndo.waitFor();
+  await themePopup.locator('main').screenshot({ path: join(output, 'close-tabs-history.png') });
+  await earlierUndo.locator('.undo-restore').click();
+  await waitFor(
+    async () => (await currentUrl()) === fixtures[2][0],
+    'earlier named tab activated after restore',
+  );
+  await waitFor(
+    async () => (await selectedRow.getAttribute('aria-current')) === 'page',
+    'restored tab highlighted',
+  );
+  assert.equal(
+    await listPosition(),
+    0,
+    'restoring in Recent tabs keeps the recovered tab near the top',
+  );
+  assert(
+    (await latestUndo.textContent()).includes(fixtures[5][1]),
+    'the other action remains undoable',
+  );
+  await closeResult(selectedRow);
+  await waitFor(
+    async () => (await currentUrl()) !== fixtures[2][0],
+    'Chrome picks the replacement active tab',
+  );
+  assert.equal(await listPosition(), 0, 'closing the active tab keeps the viewport in place too');
+  const visibleRowIds = await list.evaluate(async (element) => {
+    const scrolled = new Promise((resolve) =>
+      element.addEventListener('scroll', resolve, { once: true }),
+    );
+    element.scrollTop = 620;
+    await scrolled;
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const bounds = element.getBoundingClientRect();
+    return [...element.querySelectorAll('.result')]
+      .filter((row) => {
+        const box = row.getBoundingClientRect();
+        return box.top >= bounds.top && box.bottom <= bounds.bottom;
+      })
+      .map((row) => row.id);
+  });
+  assert(visibleRowIds.length >= 4);
+  const middleRow = themePopup.locator(`#${visibleRowIds[1]}`);
+  const nextAddress = await themePopup.locator(`#${visibleRowIds[2]} .result-url`).textContent();
+  const beforeClose = await listPosition();
+  await closeResult(middleRow);
+  await waitFor(
+    async () => (await selectedRow.locator('.result-url').textContent()) === nextAddress,
+    'next row at the clicked position',
+  );
+  assert.equal(
+    await listPosition(),
+    beforeClose,
+    'closing midway through a long list preserves its scroll offset',
+  );
+  check('Repeated X closes keep the list in place and a named earlier action restores its tab');
+  // Leave the extension page in the background, as it would be when Chrome
+  // opens the toolbar popup over an active website.
+  await pages[4].bringToFront();
+  await pages[1].bringToFront();
+  await themePopup.reload();
+  await list.locator('[aria-current="page"]').getByText(fixtures[1][1], { exact: true }).waitFor();
+  assert.equal(await selectedTitle.textContent(), fixtures[4][1]);
+  const closedPopup = themePopup.waitForEvent('close');
+  await themePopup.locator('#search').press('Enter');
+  await closedPopup;
+  assert.equal(await currentUrl(), fixtures[4][0]);
+  check('Enter immediately switches to the previous tab from the opening view');
+  const waitForToolbarClose = () =>
+    options.waitForFunction(() => !chrome.extension.getViews({ type: 'popup' }).length);
+  const toolbarKey = (toolbar, key) =>
+    toolbar.evaluate((view, key) => {
+      view.document.querySelector('#search').dispatchEvent(
+        new view.KeyboardEvent('keydown', {
+          key,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+    }, key);
+  const returnTrip = await openToolbar();
+  assert.equal(
+    await returnTrip.evaluate(
+      (view) => view.document.querySelector('[aria-selected="true"] .result-title').textContent,
+    ),
+    fixtures[1][1],
+  );
+  await toolbarKey(returnTrip, 'Enter');
+  await waitForToolbarClose();
+  assert.equal(await currentUrl(), fixtures[1][0]);
+  const stayByKeyboard = await openToolbar();
+  await toolbarKey(stayByKeyboard, 'ArrowUp');
+  assert(
+    await stayByKeyboard.evaluate((view) =>
+      Boolean(view.document.querySelector('[data-origin][aria-selected="true"]')),
+    ),
+  );
+  await toolbarKey(stayByKeyboard, 'Enter');
+  await waitForToolbarClose();
+  assert.equal(await currentUrl(), fixtures[1][0]);
+  const stayByMouse = await openToolbar();
+  await stayByMouse.evaluate((view) =>
+    view.document.querySelector('[data-origin] .result-title').click(),
+  );
+  await waitForToolbarClose();
+  assert.equal(await currentUrl(), fixtures[1][0]);
+  check(
+    'The toolbar returns to the original tab on reopening, and selecting the current tab by mouse or keyboard stays there',
+  );
   assert.deepEqual(remotePopupRequests, []);
   check('Searching and displaying favicons makes no remote requests from the palette');
   assert.deepEqual(errors, []);

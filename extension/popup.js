@@ -27,12 +27,13 @@ if (mascot && motion) {
   }
 }
 
-const build = '1.7.0';
+const build = '1.10.3';
 await startPopup({
   document,
   location,
   build,
   requiredIds: [
+    'origin-contour',
     'search',
     'results',
     'settings',
@@ -51,6 +52,12 @@ await startPopup({
     'window-filter',
     'select-all',
     'duplicates',
+    'organize-tabs',
+    'search-duplicates',
+    'duplicate-summary',
+    'close-search-duplicates',
+    'duplicate-pages',
+    'duplicate-overflow',
     'selection-count',
     'clear-selection',
     'bulk-bar',

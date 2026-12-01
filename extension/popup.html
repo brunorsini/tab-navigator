@@ -1,14 +1,25 @@
 <!doctype html>
-<html lang="en" data-theme="dark" data-palette-build="1.7.0">
+<html lang="en" data-theme="dark" data-palette-build="1.10.3">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Tab Navigator — Find your tab</title>
     <link rel="stylesheet" href="ui.css" />
-    <script type="module" src="popup.js?ui=1.7.0"></script>
+    <script type="module" src="popup.js?ui=1.10.3"></script>
     <link rel="stylesheet" href="controls.css" />
   </head>
   <body class="popup">
+    <template id="origin-contour">
+      <span class="origin-contour" aria-hidden="true">
+        <svg viewBox="0 0 22 36">
+          <path
+            id="origin-shoulder"
+            d="M-1 35.5 C5 35.5 7.2 31.5 9 25 L13.5 9.5 C15 4 17 .5 22 .5 H24 V37 H-1 Z"
+          />
+        </svg>
+        <svg viewBox="0 0 22 36"><use href="#origin-shoulder" /></svg>
+      </span>
+    </template>
     <main class="palette" aria-label="Tab Navigator">
       <header class="topbar">
         <div class="wordmark">Tab Navigator</div>
@@ -41,7 +52,7 @@
             media="(prefers-reduced-motion: no-preference)"
             srcset="icons/sailor-arrival.webp"
           />
-          <img src="icons/256.png" width="44" height="44" alt="" draggable="false" />
+          <img src="icons/256.png" width="40" height="40" alt="" draggable="false" />
         </picture>
         <input
           id="search"
@@ -94,21 +105,51 @@
       </div>
       <div id="selection-bar" class="selection-bar">
         <button id="select-all" class="text-button">Select all matching tabs</button
-        ><button
+        ><a
+          id="organize-tabs"
+          class="text-button"
+          href="organize.html"
+          target="_blank"
+          rel="noopener"
+          >Organize tabs ↗</a
+        ><a
           id="duplicates"
           class="text-button duplicates-link"
-          title="Review repeated addresses and choose which copies to keep"
-        >
-          Find duplicates ↗</button
+          href="organize.html?view=duplicates"
+          target="_blank"
+          rel="noopener"
+          hidden
+          >Duplicates</a
         ><span id="selection-count" role="status" aria-live="polite"></span
         ><button id="clear-selection" class="text-button" hidden>Clear</button>
       </div>
-      <div id="bulk-bar" class="bulk-bar" hidden>
-        <button id="close-tabs">Close selected</button><button id="group-tabs">Add to group…</button
-        ><button id="bookmark-tabs">Add to bookmark folder…</button
-        ><button id="split-tabs" aria-describedby="split-hint">Open in split view</button>
-      </div>
-      <p id="split-hint" class="bulk-hint" hidden></p>
+      <section
+        id="search-duplicates"
+        class="search-duplicates"
+        aria-label="Duplicate pages in these results"
+        hidden
+      >
+        <div class="duplicate-heading-actions">
+          <h2>Repeated pages</h2>
+          <button id="close-search-duplicates" class="duplicate-close text-button"></button>
+        </div>
+        <div class="duplicate-list">
+          <ul id="duplicate-pages" class="duplicate-pages" aria-label="Repeated addresses"></ul>
+          <button
+            id="duplicate-summary"
+            class="duplicate-more text-button"
+            aria-expanded="false"
+            aria-controls="duplicate-overflow"
+            hidden
+          ></button>
+          <ul
+            id="duplicate-overflow"
+            class="duplicate-pages duplicate-overflow"
+            aria-label="More repeated addresses"
+            hidden
+          ></ul>
+        </div>
+      </section>
       <div class="results-heading">
         <span id="result-label">RECENT TABS</span>
         <div class="order-controls">
@@ -140,12 +181,34 @@
       <div
         id="undo-bars"
         class="undo-stack"
-        role="list"
+        role="region"
         aria-label="Recently closed tabs"
-        aria-live="polite"
         hidden
       ></div>
       <footer class="footer">
+        <div
+          id="bulk-bar"
+          class="bulk-bar"
+          role="group"
+          aria-label="Actions for selected tabs"
+          hidden
+        >
+          <button id="close-tabs">Close selected</button>
+          <button id="group-tabs" aria-label="Add to group…">
+            <span class="wide-action">Add to group…</span><span class="short-action">Group…</span>
+          </button>
+          <button id="bookmark-tabs" aria-label="Add to bookmark folder…">
+            <span class="wide-action">Add to bookmark folder…</span
+            ><span class="short-action">Bookmark…</span>
+          </button>
+          <span class="split-control">
+            <button id="split-tabs" aria-label="Open in split view" aria-describedby="split-hint">
+              <span class="wide-action">Open in split view</span
+              ><span class="short-action">Split view</span>
+            </button>
+            <span id="split-hint" class="bulk-hint" role="tooltip" hidden></span>
+          </span>
+        </div>
         <div class="key-hints">
           <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span
           ><span title="Check or uncheck the highlighted tab"

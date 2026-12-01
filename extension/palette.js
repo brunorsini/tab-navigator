@@ -3,12 +3,15 @@ import { highlightRanges } from './lib/highlight.js';
 import { recency } from './lib/recency.js';
 import { splitAvailability } from './lib/split-view.js';
 import { createUndoBars } from './lib/undo-bars.js';
+import { duplicateGroups } from './lib/duplicates.js';
+import { createSearchDuplicates } from './lib/search-duplicates.js';
+import { createTabVisuals } from './lib/tab-visuals.js';
+import { getTabThumbnail } from './lib/tab-thumbnail-store.js';
 import { request, applyTheme, shortcutLabel, cycleShortcutHint } from './lib/client.js';
 import { createBookmarkDraft, pendingBookmarkDraft } from './lib/bookmark-draft.js';
 import { palettePort } from './lib/palette-port.js';
 import { draftKey } from './lib/bookmark-draft.js';
 import {
-  ROW_HEIGHT,
   HEADING_HEIGHT,
   groupResults,
   stabilizeResults,
@@ -18,7 +21,7 @@ import {
 } from './lib/result-view.js';
 const $ = (id) => document.getElementById(id);
 const input = $('search');
-$('results').style.setProperty('--result-row-height', `${ROW_HEIGHT}px`);
+const tabVisuals = createTabVisuals(siteIcon, getTabThumbnail);
 $('results').style.setProperty('--result-heading-height', `${HEADING_HEIGHT}px`);
 const uiBuild = new URL(import.meta.url).searchParams.get('ui');
 const selectionKey = /Mac/.test(navigator.platform) ? '⌘ ↵' : 'Ctrl ↵';
@@ -74,7 +77,7 @@ function reloadNotice() {
   );
   $('notice').hidden = false;
 }
-function siteIcon(item) {
+function siteIcon(item, pixelSize = 32) {
   const host = displayUrl(item.url).split('/')[0];
   const icon = node('span', `site-icon${item.kind === 'history' ? ' history-icon' : ''}`);
   icon.setAttribute('aria-hidden', 'true');
@@ -89,7 +92,7 @@ function siteIcon(item) {
   // favIconUrl directly: reopening search must not contact all those websites.
   const url = new URL(chrome.runtime.getURL('/_favicon/'));
   url.searchParams.set('pageUrl', item.url);
-  url.searchParams.set('size', '32');
+  url.searchParams.set('size', String(pixelSize));
   const img = node('img', 'favicon');
   img.alt = '';
   img.width = 18;
@@ -134,6 +137,7 @@ function highlight(text, query) {
   return frag;
 }
 function syncFilters() {
+  $('results').classList.toggle('mixed-sources', sources.tabs && sources.history);
   for (const key of ['tabs', 'history'])
     $(`${key}-filter`).setAttribute('aria-pressed', String(sources[key]));
   $('window-filter').setAttribute('aria-pressed', String(data.settings.currentWindow));
@@ -166,6 +170,21 @@ let preview = null,
   action = null,
   actionIds = [];
 const undoBars = createUndoBars($('undo-bars'), { restore: restoreBatch });
+const searchDuplicates = createSearchDuplicates(
+  {
+    bar: $('search-duplicates'),
+    toggle: $('duplicate-summary'),
+    closeAll: $('close-search-duplicates'),
+    pages: $('duplicate-pages'),
+    overflow: $('duplicate-overflow'),
+    search: input,
+  },
+  (groups) =>
+    closeSelectedTabs(
+      groups.flatMap((group) => group.closeIds),
+      groups,
+    ),
+);
 function syncOrderHint() {
   $('order-hint').textContent = preview
     ? 'Most recent first'
@@ -188,6 +207,44 @@ const picked = new Set();
 const port = palettePort(chrome.runtime, (message) => {
   if (message.type === 'preview-ended' && preview?.token === message.token) window.close();
 });
+let indexedTabs, indexedWindow;
+const openCopyCounts = new Map();
+function syncDuplicateIndex(scopedTabs) {
+  const scope = data.settings.currentWindow ? data.windowId : null;
+  if (indexedTabs === tabs && indexedWindow === scope) return;
+  indexedTabs = tabs;
+  indexedWindow = scope;
+  openCopyCounts.clear();
+  let extra = 0;
+  for (const { copies } of duplicateGroups(scopedTabs)) {
+    extra += copies.length - 1;
+    for (const tab of copies) openCopyCounts.set(tab.tabId, copies.length);
+  }
+  const shortcut = $('duplicates');
+  shortcut.hidden = !extra;
+  shortcut.textContent = extra.toLocaleString() + (extra === 1 ? ' extra copy' : ' extra copies');
+  shortcut.title = 'Review duplicates in Organize tabs';
+  const from = data.currentId ? 'from=' + data.currentId : '';
+  shortcut.href = 'organize.html?view=duplicates' + (from ? '&' + from : '');
+  const organize = $('organize-tabs');
+  const workspace = data.returnWorkspace;
+  organize.href = workspace?.url || 'organize.html' + (from ? '?' + from : '');
+  organize.textContent = workspace
+    ? (workspace.kind === 'review' ? 'Return to review' : 'Return to Organize') + ' ↗'
+    : 'Organize tabs ↗';
+}
+$('organize-tabs').addEventListener('click', async (event) => {
+  const workspace = data?.returnWorkspace;
+  if (!workspace || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  try {
+    await request('return-to-organizer', { from: data.currentId, workspaceId: workspace.id });
+    window.close();
+  } catch (error) {
+    notice(error.message);
+    scheduleRefresh();
+  }
+});
 function render(reset = true) {
   if (!data) return;
   const query = preview ? '' : input.value;
@@ -195,6 +252,7 @@ function render(reset = true) {
   const scopedTabs = tabs.filter(
     (tab) => !data.settings.currentWindow || tab.windowId === data.windowId,
   );
+  syncDuplicateIndex(scopedTabs);
   if (preview) {
     const map = new Map(tabs.map((tab) => [tab.tabId, tab]));
     results = preview.ids
@@ -211,12 +269,29 @@ function render(reset = true) {
       query,
       { currentId: data.currentId },
     );
-    results = stabilizeResults(results, groupResults(ranked, query, groupByDomain), orderHeld);
-    selected = reset ? 0 : selectedAfterUpdate(results, previous, selected);
+    // A restored tab is a deliberate navigation. Give it its ranked position
+    // instead of appending it below every survivor in the frozen order.
+    const target = pendingActionTarget();
+    const restored =
+      target?.action === 'restore' && ranked.find((item) => item.tabId === target.tabId);
+    const grouped = groupResults(ranked, query, groupByDomain);
+    results = stabilizeResults(results, grouped, orderHeld && !(restored && query.trim()));
+    if (restored && !query.trim()) {
+      results = [restored, ...results.filter((item) => item.id !== restored.id)];
+    }
+    if (reset || !previous) {
+      // Enter on a fresh Recent tabs list still switches to the previous tab.
+      selected = !query.trim() && results.length > 1 && results[0].tabId === data.currentId ? 1 : 0;
+    } else {
+      selected = selectedAfterUpdate(results, previous, selected);
+    }
     orderHeld = true;
   }
   const follow = followActionFocus();
-  layout = resultLayout(results);
+  layout = resultLayout(results, { recent: !preview && !query.trim(), currentId: data.currentId });
+  $('results').classList.toggle('has-origin', layout.hasOrigin);
+  $('results').classList.toggle('has-previews', data.settings.tabPreviews);
+  $('result-label').parentElement.hidden = layout.hasOrigin;
   const available = new Set(
     results.filter((item) => item.kind === 'tab').map((item) => item.tabId),
   );
@@ -262,24 +337,39 @@ function render(reset = true) {
   }
   if (reset) $('results').scrollTop = 0;
   syncFilters();
+  searchDuplicates.update(query.trim() && !preview ? results : [], data.currentId);
   syncSelection();
   syncUndo();
   renderRows(true);
   setSelected(selected, Boolean(preview) || follow);
 }
+function pendingActionTarget() {
+  const target = data?.paletteFocus;
+  return !preview &&
+    target &&
+    target.token !== appliedFocusToken &&
+    Date.now() - target.at < 60_000 &&
+    target.tabId === data.currentId
+    ? target
+    : null;
+}
 function followActionFocus() {
   const target = data?.paletteFocus;
   let scroll = false;
   if (!preview && target && target.token !== appliedFocusToken) {
-    appliedFocusToken = target.token;
-    if (Date.now() - target.at < 60_000 && target.tabId === data.currentId) {
+    if (pendingActionTarget()) {
       followedTabId = target.tabId;
-      const index = results.findIndex((item) => item.kind === 'tab' && item.tabId === target.tabId);
-      if (index !== -1) {
-        selected = index;
-        scroll = true;
+      if (target.action === 'restore') {
+        const index = results.findIndex(
+          (item) => item.kind === 'tab' && item.tabId === target.tabId,
+        );
+        if (index !== -1) {
+          selected = index;
+          scroll = true;
+        }
       }
     }
+    appliedFocusToken = target.token;
     request('ack-palette-focus', { token: target.token }).catch(() => {});
   }
   const outside =
@@ -303,6 +393,12 @@ function renderRows(force = false) {
   before.setAttribute('aria-hidden', 'true');
   fragment.append(before);
   layout.entries.slice(start, end).forEach((entry) => {
+    if (entry.type === 'destinations') {
+      const heading = node('div', 'destination-heading', 'Switch to');
+      heading.setAttribute('role', 'presentation');
+      fragment.append(heading);
+      return;
+    }
     if (entry.type === 'heading') {
       const heading = node('div', 'domain-heading');
       heading.setAttribute('role', 'presentation');
@@ -320,22 +416,38 @@ function renderRows(force = false) {
     row.id = `result-${index}`;
     row.dataset.index = index;
     row.setAttribute('role', 'option');
+    const isCurrent = item.kind === 'tab' && item.tabId === data.currentId;
+    const isOrigin = layout.hasOrigin && index === 0;
+    if (isOrigin) row.dataset.origin = '';
+    else row.style.height = `${entry.height}px`;
+    if (isCurrent) row.setAttribute('aria-current', 'page');
     row.setAttribute('aria-selected', String(index === selected));
     row.setAttribute('aria-posinset', index + 1);
     row.setAttribute('aria-setsize', results.length);
-    const icon = siteIcon(item),
+    const icon = tabVisuals.icon(item, !isOrigin && data.settings.tabPreviews),
       copy = node('div', 'result-copy');
     const title = node('div', 'result-title');
-    title.append(highlight(item.title, query));
-    const meta = node('div', 'result-meta');
-    const url = node('span', 'result-url');
-    url.append(highlight(displayUrl(item.url), query));
-    meta.append(url);
-    if (item.group) meta.append(node('span', 'meta-tag', item.group));
-    if (item.pinned) meta.append(node('span', 'meta-tag', 'Pinned'));
-    if (item.audible) meta.append(node('span', 'meta-tag', 'Playing'));
-    copy.append(title, meta);
-    if (item.match.reason && query) {
+    const pageTitle =
+      isOrigin && item.title === item.url ? item._host || 'Untitled tab' : item.title;
+    title.append(highlight(pageTitle, query));
+    copy.append(title);
+    if (!isOrigin) {
+      const meta = node('div', 'result-meta');
+      const url = node('span', 'result-url');
+      url.append(highlight(displayUrl(item.url), query));
+      meta.append(url);
+      if (item.group) {
+        const label = node('span', 'meta-tag');
+        label.append(highlight(item.group, query));
+        meta.append(label);
+      }
+      if (item.pinned) meta.append(node('span', 'meta-tag', 'Pinned'));
+      if (item.audible) meta.append(node('span', 'meta-tag', 'Playing'));
+      copy.append(meta);
+    }
+    // The highlighted title, address and group already show visible-field matches.
+    // Spend the third line on a fuzzy match or on words from inside the page.
+    if (query && /^(Page |Description$|Close match$)/.test(item.match.reason)) {
       const context = node('div', 'match-context');
       context.append(node('span', 'match-label', item.match.reason));
       if (/Page|Description/.test(item.match.reason)) {
@@ -347,14 +459,9 @@ function renderRows(force = false) {
       copy.append(context);
     }
     if (!preview && item.kind === 'tab') {
-      const check = node('button', 'pick-tab', picked.has(item.tabId) ? '✓' : '');
+      const check = node('button', 'pick-tab');
       check.setAttribute('role', 'checkbox');
-      check.setAttribute('aria-checked', String(picked.has(item.tabId)));
-      check.setAttribute(
-        'aria-label',
-        `${picked.has(item.tabId) ? 'Deselect' : 'Select'} ${item.title}`,
-      );
-      check.disabled = busy;
+      syncCheckbox(check, item);
       check.title = `${selectionKey} checks or unchecks the highlighted tab`;
       check.addEventListener('click', (event) => {
         event.stopPropagation();
@@ -363,17 +470,44 @@ function renderRows(force = false) {
       row.append(check);
     }
     const tail = node('div', 'result-end');
-    const when = recency(item.lastAccessed, {
-      current: item.kind === 'tab' && item.tabId === data.currentId,
-    });
-    const time = node('time', `recency recency--${when.tone}`, when.label);
-    time.title = when.title;
-    if (when.dateTime) time.setAttribute('datetime', when.dateTime);
     const details = node('div', 'result-status');
     if (item.kind === 'history') details.append(node('span', 'result-tag', 'History'));
-    details.append(time);
+    if (isCurrent) {
+      if (!isOrigin) details.append(node('span', 'current-tab-label', 'Current tab'));
+    } else {
+      const when = recency(item.lastAccessed);
+      const time = node('time', `recency recency--${when.tone}`, when.label);
+      time.title = when.title;
+      if (when.dateTime) time.setAttribute('datetime', when.dateTime);
+      details.append(time);
+    }
+    const copies = item.kind === 'tab' && openCopyCounts.get(item.tabId);
+    if (copies) {
+      const duplicate = searchDuplicates.copyFor(item.tabId);
+      const cue = node(
+        'span',
+        'duplicate-copy-cue',
+        duplicate
+          ? duplicate.keeping
+            ? 'Kept copy'
+            : 'Extra copy'
+          : copies.toLocaleString() + ' copies',
+      );
+      if (duplicate) cue.dataset.keeping = String(duplicate.keeping);
+      cue.title = copies.toLocaleString() + ' open tabs have this exact address.';
+      details.append(cue);
+    }
     const rowActions = node('div', 'row-actions');
-    rowActions.append(node('span', 'enter-key', '↵'));
+    const enter = node('span', 'enter-key');
+    if (layout.hasOrigin)
+      enter.append(node('span', 'enter-verb', isCurrent ? 'Stay here' : 'Switch'));
+    enter.append(node('span', 'return-glyph', '↵'));
+    rowActions.append(enter);
+    if (isOrigin) {
+      const arrow = node('kbd', 'origin-up', '↑');
+      arrow.title = 'Press the up arrow to select your current tab';
+      rowActions.append(arrow);
+    }
     if (!preview && item.kind === 'tab') {
       const close = node('button', 'icon-button row-close', '×');
       close.title = 'Close tab · Undo available';
@@ -391,20 +525,41 @@ function renderRows(force = false) {
     }
     tail.append(details, rowActions);
     row.append(icon, copy, tail);
-    row.title = `${item.title}\n${item.url}${item.group ? `\nGroup: ${item.group}` : ''}`;
+    row.title = isOrigin
+      ? `${pageTitle}\nClick to stay on this tab`
+      : `${item.title}\n${item.url}${item.group ? `\nGroup: ${item.group}` : ''}`;
     row.addEventListener('click', (event) => {
       if (busy) return;
       if (!preview && item.kind === 'tab' && (event.metaKey || event.ctrlKey))
         togglePicked(item.tabId);
       else open(index);
     });
-    fragment.append(row);
+    if (isOrigin) {
+      row.append($('origin-contour').content.cloneNode(true));
+      const ledge = node('div', 'origin-ledge');
+      ledge.setAttribute('role', 'presentation');
+      ledge.style.height = `${entry.height}px`;
+      row.setAttribute(
+        'aria-label',
+        `Current tab, ${pageTitle}${copies ? ', ' + copies + ' copies' : ''}`,
+      );
+      ledge.append(node('span', 'origin-label', 'Current tab'), row);
+      fragment.append(ledge);
+    } else fragment.append(row);
   });
   const after = node('div');
   after.style.height = `${layout.height - (layout.entries[end]?.top ?? layout.height)}px`;
   after.setAttribute('aria-hidden', 'true');
   fragment.append(after);
   list.replaceChildren(fragment);
+  tabVisuals.afterRender();
+}
+function syncCheckbox(check, item) {
+  const checked = picked.has(item.tabId);
+  check.textContent = checked ? '✓' : '';
+  check.setAttribute('aria-checked', String(checked));
+  check.setAttribute('aria-label', `${checked ? 'Deselect' : 'Select'} ${item.title}`);
+  check.disabled = busy;
 }
 function setSelected(index, scroll = true) {
   if (!results.length) {
@@ -414,22 +569,23 @@ function setSelected(index, scroll = true) {
   selected = (index + results.length) % results.length;
   if (scroll) {
     selectionMoved = true;
-    const list = $('results'),
-      top = layout.tops[selected];
-    const headingTop =
-      results[selected].section &&
-      (selected === 0 || results[selected - 1].section?.key !== results[selected].section.key)
-        ? top - HEADING_HEIGHT
-        : top;
-    if (headingTop < list.scrollTop) list.scrollTop = headingTop;
-    else if (top + ROW_HEIGHT > list.scrollTop + list.clientHeight)
-      list.scrollTop = top + ROW_HEIGHT - list.clientHeight;
+    const list = $('results');
+    const row = layout.rows[selected];
+    if (row.scrollTop < list.scrollTop) list.scrollTop = row.scrollTop;
+    else if (row.top + row.height > list.scrollTop + list.clientHeight)
+      list.scrollTop = row.top + row.height - list.clientHeight;
     renderRows();
   }
   for (const row of $('results').querySelectorAll('[data-index]'))
     row.setAttribute('aria-selected', String(Number(row.dataset.index) === selected));
   input.setAttribute('aria-activedescendant', `result-${selected}`);
-  $('enter-label').textContent = results[selected].kind === 'tab' ? 'switch to tab' : 'open page';
+  const target = results[selected];
+  $('enter-label').textContent =
+    target.kind === 'history'
+      ? 'open page'
+      : target.tabId === data.currentId
+        ? 'stay here'
+        : 'switch to tab';
 }
 $('results').addEventListener('scroll', () => requestAnimationFrame(() => renderRows()), {
   passive: true,
@@ -443,11 +599,10 @@ function togglePicked(id) {
   if (picked.has(id)) picked.delete(id);
   else picked.add(id);
   syncSelection();
-  renderRows(true);
-  setSelected(selected);
-  input.focus();
+  input.focus({ preventScroll: true });
 }
 function syncSelection() {
+  searchDuplicates.setBusy(busy);
   const count = results.filter((item) => item.kind === 'tab').length;
   $('select-all').textContent = `Select all ${count.toLocaleString()} tabs`;
   $('select-all').disabled = !count || busy;
@@ -462,11 +617,14 @@ function syncSelection() {
     tabs.filter((tab) => picked.has(tab.tabId)),
     Boolean(data?.canSplit),
   );
-  $('split-tabs').disabled = busy || Boolean(reason);
-  $('split-tabs').title =
-    reason || 'Show these 2 tabs side by side in Chrome. They will be placed next to each other.';
+  $('split-tabs').disabled = busy;
+  $('split-tabs').setAttribute('aria-disabled', String(busy || Boolean(reason)));
   $('split-hint').textContent = reason;
   $('split-hint').hidden = !picked.size || !reason;
+  for (const check of $('results').querySelectorAll('.pick-tab')) {
+    const item = results[Number(check.parentElement.dataset.index)];
+    if (item?.kind === 'tab') syncCheckbox(check, item);
+  }
 }
 function syncUndo() {
   undoBars.set(data?.undo, { disabled: busy, hidden: Boolean(preview) });
@@ -506,12 +664,20 @@ async function finishPreview(commit) {
 function closeAction() {
   $('action-panel').hidden = true;
   action = null;
-  input.focus();
+  document.querySelector('.palette').inert = false;
+  input.focus({ preventScroll: true });
 }
 async function closeSingleTab(tabId) {
+  if (busy || action) return;
+  // If this row disappears, selectedAfterUpdate keeps the same slot or the
+  // previous row at the end. A replacement active tab may be far offscreen.
+  const index = results.findIndex((item) => item.tabId === tabId);
+  if (index === -1) return;
+  setSelected(index, false);
+  input.focus({ preventScroll: true });
   return closeSelectedTabs([tabId]);
 }
-async function closeSelectedTabs(tabIds) {
+async function closeSelectedTabs(tabIds, groups) {
   if (busy || action || !tabIds.length) return;
   holdOrder();
   busy = true;
@@ -519,11 +685,16 @@ async function closeSelectedTabs(tabIds) {
   syncUndo();
   renderRows(true);
   try {
-    const result = await request('close-selected', { tabIds });
+    const result = groups
+      ? await request('close-duplicates', {
+          groups: groups.map(({ url, keepIds, closeIds }) => ({ url, keepIds, closeIds })),
+          windowId: data.settings.currentWindow ? data.windowId : null,
+        })
+      : await request('close-selected', { tabIds });
     // The Undo bars are the success feedback; keep notices for partial failures.
     notice(
       result.skipped
-        ? `${result.skipped} ${result.skipped === 1 ? 'tab stayed' : 'tabs stayed'} open because they changed or could not be closed.`
+        ? `${result.skipped} ${result.skipped === 1 ? 'tab stayed' : 'tabs stayed'} open. ${result.protected?.[0]?.reason || 'The tabs changed or could not be closed.'}`
         : '',
     );
   } catch (error) {
@@ -572,39 +743,24 @@ function showAction(kind, folders = []) {
   $('action-confirm').textContent = kind === 'group' ? 'Add to group' : 'Save bookmarks';
   $('action-error').textContent = '';
   $('action-panel').hidden = false;
-  $('destination').focus();
+  document.querySelector('.palette').inert = true;
+  $('destination').focus({ preventScroll: true });
 }
 $('select-all').addEventListener('click', () => {
   holdOrder();
   for (const item of results) if (item.kind === 'tab') picked.add(item.tabId);
   syncSelection();
-  renderRows(true);
+  input.focus({ preventScroll: true });
 });
 $('clear-selection').addEventListener('click', () => {
   picked.clear();
   syncSelection();
-  renderRows(true);
+  input.focus({ preventScroll: true });
 });
 $('close-tabs').addEventListener('click', () => closeSelectedTabs([...picked]));
-$('duplicates').addEventListener('click', () => openReview());
-async function openReview(ids) {
-  try {
-    const token = crypto.randomUUID();
-    if (ids)
-      await chrome.storage.session.set({ [`review-request:${token}`]: { ids, at: Date.now() } });
-    await chrome.tabs.create({
-      url: chrome.runtime.getURL(
-        `review.html?from=${data.currentId || ''}${ids ? `&selection=${token}` : ''}`,
-      ),
-    });
-    window.close();
-  } catch (error) {
-    notice(error.message);
-  }
-}
 $('group-tabs').addEventListener('click', () => showAction('group'));
 $('split-tabs').addEventListener('click', async () => {
-  if (busy || $('split-tabs').disabled) return;
+  if (busy || $('split-tabs').getAttribute('aria-disabled') === 'true') return;
   busy = true;
   syncSelection();
   try {
@@ -907,6 +1063,16 @@ chrome.windows.onRemoved.addListener(syncWindowScope);
 chrome.windows.onFocusChanged.addListener(scheduleRefresh);
 chrome.tabs.onAttached.addListener(scheduleRefresh);
 chrome.tabs.onDetached.addListener(scheduleRefresh);
+window.addEventListener('pagehide', tabVisuals.clear);
+chrome.runtime.onMessage.addListener((message) => {
+  if (!data?.settings.tabPreviews) return;
+  if (message.type === 'tab-thumbnails-cleared') {
+    tabVisuals.clear();
+    renderRows(true);
+  } else if (message.type === 'tab-thumbnail-changed' && tabVisuals.invalidate(message.tabId)) {
+    renderRows(true);
+  }
+});
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && (changes.settings || changes.closedBatches)) scheduleRefresh();
   if (area === 'session' && changes.paletteFocus?.newValue) scheduleRefresh();

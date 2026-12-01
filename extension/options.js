@@ -2,11 +2,17 @@ import { request, applyTheme, shortcutLabel } from './lib/client.js';
 const $ = (id) => document.getElementById(id);
 const ORIGINS = ['http://*/*', 'https://*/*'];
 let prefs;
+let editingPreviewSites = false;
 const status = (text) => {
   $('status').textContent = text;
 };
 function sync() {
   $('page-text').checked = prefs.pageText;
+  $('tab-previews').checked = Boolean(prefs.tabPreviews);
+  $('tab-previews').disabled = false;
+  $('clear-tab-previews').disabled = !prefs.tabPreviews;
+  if (!editingPreviewSites)
+    $('preview-exclusions').value = (prefs.previewExcludedSites || []).join('\n');
   $('current-window').checked = prefs.currentWindow;
   $('theme').value = prefs.theme;
   applyTheme(prefs.theme);
@@ -66,25 +72,65 @@ async function load() {
 $('edit-shortcuts').addEventListener('click', () =>
   request('shortcuts').catch((error) => status(error.message)),
 );
-$('page-text').addEventListener('change', async (event) => {
-  const enabled = event.target.checked;
-  event.target.disabled = true;
+async function toggleWebsiteAccess(control, setting, origins) {
+  const enabled = control.checked;
+  control.disabled = true;
   try {
     if (enabled) {
-      const granted = await chrome.permissions.request({ origins: ORIGINS });
+      const granted = await chrome.permissions.request({ origins });
       if (!granted) {
-        event.target.checked = false;
-        status('Website access was not granted. Title, URL, and group search still work.');
+        control.checked = false;
+        status(
+          setting === 'tabPreviews'
+            ? 'Tab previews are off. Tabs will show their favicons.'
+            : 'Website access was not granted. Title, URL, and group search still work.',
+        );
         return;
       }
     }
-    await save({ pageText: enabled });
-    if (!enabled) await chrome.permissions.remove({ origins: ORIGINS });
+    await save({ [setting]: enabled });
   } catch (error) {
     sync();
     status(error.message);
   } finally {
-    event.target.disabled = false;
+    control.disabled = false;
+  }
+}
+$('page-text').addEventListener('change', (event) =>
+  toggleWebsiteAccess(event.target, 'pageText', ORIGINS),
+);
+$('tab-previews').addEventListener('change', (event) =>
+  toggleWebsiteAccess(event.target, 'tabPreviews', ['<all_urls>']),
+);
+$('preview-exclusions').addEventListener('input', () => {
+  editingPreviewSites = true;
+  $('save-preview-exclusions').disabled = false;
+});
+$('save-preview-exclusions').addEventListener('click', async () => {
+  const field = $('preview-exclusions');
+  const sites = field.value
+    .split(/[\n,]+/)
+    .map((site) => site.trim())
+    .filter(Boolean);
+  field.disabled = true;
+  $('save-preview-exclusions').disabled = true;
+  try {
+    await save({ previewExcludedSites: sites });
+    editingPreviewSites = false;
+    sync();
+    status('Preview exclusions saved.');
+  } catch {
+    $('save-preview-exclusions').disabled = false;
+  } finally {
+    field.disabled = false;
+  }
+});
+$('clear-tab-previews').addEventListener('click', async () => {
+  try {
+    await request('clear-tab-previews');
+    status('Tab previews cleared.');
+  } catch (error) {
+    status(error.message);
   }
 });
 $('current-window').addEventListener('change', () =>

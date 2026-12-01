@@ -3,6 +3,10 @@ import { normalize, wholePhrase } from './search.js';
 
 export const ROW_HEIGHT = 62;
 export const HEADING_HEIGHT = 26;
+// Leave space for the current page and seven recent destinations in Chrome's
+// 600px toolbar popup. Search rows also need room for the optional excerpt.
+const ORIGIN_HEIGHT = 64;
+const DESTINATION_HEIGHT = 48;
 
 export function domainOf(value) {
   try {
@@ -70,13 +74,21 @@ export function selectedAfterUpdate(results, previousId, previousIndex) {
 
 // Layout contains both headings and rows, while keyboard indexes contain only
 // results. Fixed heights keep thousands of matches cheap to scroll.
-export function resultLayout(results) {
+export function resultLayout(results, { recent = false, currentId } = {}) {
   const entries = [],
-    tops = [];
+    rows = [];
+  // Keep recent rows at the same density if Chrome activates a tab farther
+  // down the frozen list while the user is scrolling.
+  const hasOrigin = recent && results[0]?.kind === 'tab' && results[0].tabId === currentId;
+  const standardHeight = recent ? DESTINATION_HEIGHT : ROW_HEIGHT;
   let height = 0;
   for (let i = 0; i < results.length; i++) {
+    const scrollTop = height;
     const section = results[i].section;
-    if (section && (i === 0 || section.key !== results[i - 1].section?.key)) {
+    if (hasOrigin && i === 1) {
+      entries.push({ type: 'destinations', top: height, height: HEADING_HEIGHT });
+      height += HEADING_HEIGHT;
+    } else if (section && (i === 0 || section.key !== results[i - 1].section?.key)) {
       let count = 1;
       while (i + count < results.length && results[i + count].section?.key === section.key) count++;
       entries.push({
@@ -88,11 +100,13 @@ export function resultLayout(results) {
       });
       height += HEADING_HEIGHT;
     }
-    tops.push(height);
-    entries.push({ type: 'result', index: i, top: height, height: ROW_HEIGHT });
-    height += ROW_HEIGHT;
+    const rowHeight = hasOrigin && i === 0 ? ORIGIN_HEIGHT : standardHeight;
+    const row = { type: 'result', index: i, top: height, height: rowHeight, scrollTop };
+    rows.push(row);
+    entries.push(row);
+    height += rowHeight;
   }
-  return { entries, tops, height };
+  return { entries, rows, height, hasOrigin };
 }
 
 export function visibleRange(layout, scrollTop, viewport) {

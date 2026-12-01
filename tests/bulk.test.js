@@ -110,6 +110,7 @@ test('single hover-close journals the tab and the existing Undo restores it', as
   assert.equal(f.tabs.has(2), false);
   const [batch] = await bulk.undoInfo();
   assert.equal(batch.count, 1);
+  assert.deepEqual(batch.preview, [{ title: 'Page 1', url: 'https://example.com/1' }]);
   assert.equal((await bulk.undo(batch.id)).count, 1);
   assert([...f.tabs.values()].some((tab) => tab.url === 'https://example.com/1'));
 });
@@ -129,6 +130,177 @@ test('explicit search closes work without website permission or input-review det
   assert.equal((await bulk.undo(batch.id)).count, 5);
   assert.equal(f.tabs.size, 7);
   assert.equal((await bulk.closeOne(7)).count, 1);
+});
+test('inline duplicate close journals one batch for multiple pages without a site grant', async () => {
+  const f = fixture(7),
+    bulk = bulkActions(f.api);
+  const groups = [
+    { url: 'https://a.example/', keepIds: [1], closeIds: [2, 3] },
+    { url: 'https://b.example/', keepIds: [4], closeIds: [5] },
+  ];
+  for (const { url, keepIds, closeIds } of groups)
+    for (const id of [...keepIds, ...closeIds]) f.tabs.get(id).url = url;
+  f.api.permissions.contains = async () => false;
+  f.api.scripting.executeScript = () => assert.fail('No access was granted for this site');
+  assert.equal((await bulk.closeDuplicates(groups, 1)).count, 3);
+  assert.deepEqual([...f.tabs.keys()], [1, 4, 6, 7]);
+  const [batch] = await bulk.undoInfo();
+  assert.equal(batch.count, 3);
+  assert.equal((await bulk.undo(batch.id)).count, 3);
+});
+test('inline duplicate close revalidates the target, the retained copy and window scope', async () => {
+  const f = fixture(8),
+    bulk = bulkActions(f.api);
+  const url = 'https://a.example/';
+  for (const tab of f.tabs.values()) tab.url = url;
+  Object.assign(f.tabs.get(2), { active: true });
+  Object.assign(f.tabs.get(3), { audible: true });
+  Object.assign(f.tabs.get(4), { windowId: 2 });
+  Object.assign(f.tabs.get(5), { url: url + '#other' });
+  Object.assign(f.tabs.get(6), { pendingUrl: url + '#other' });
+  Object.assign(f.tabs.get(7), { pinned: true });
+  const groups = [{ url, keepIds: [1], closeIds: [2, 3, 4, 5, 6, 7, 8, 9] }];
+  const script = f.api.scripting.executeScript;
+  f.api.scripting.executeScript = async (args) => {
+    const result = await script(args);
+    f.tabs.get(1).windowId = 2; // Moved during the input check.
+    return result;
+  };
+  const result = await bulk.closeDuplicates(groups, 1);
+  assert.equal(result.count, 0);
+  assert.equal(result.skipped, 8);
+  assert.equal(f.tabs.size, 8);
+  assert.deepEqual(await bulk.undoInfo(), []);
+});
+test('map cleanup retains a local copy if the planned keeper gets pinned while closing', async () => {
+  const f = fixture(3),
+    bulk = bulkActions(f.api);
+  const url = 'https://example.com/watch';
+  for (const tab of f.tabs.values()) tab.url = url;
+  f.tabs.get(1).pinned = false;
+  const remove = f.api.tabs.remove;
+  f.api.tabs.remove = async (id) => {
+    await remove(id);
+    f.tabs.get(1).pinned = true;
+  };
+  const groups = [{ url, keepIds: [1], closeIds: [2, 3] }];
+  const result = await bulk.closeDuplicates(groups, 1, true);
+  assert.equal(result.count, 1);
+  assert.equal(result.skipped, 1);
+  assert.deepEqual([...f.tabs.keys()], [1, 3]);
+  assert.equal((await bulk.undoInfo())[0].count, 1);
+});
+test('inline duplicate cleanup leaves possible and inconclusive edits open', async () => {
+  const f = fixture(5),
+    bulk = bulkActions(f.api);
+  const url = 'https://site.example/';
+  for (const tab of f.tabs.values()) tab.url = url;
+  f.api.scripting.executeScript = async ({ target }) => {
+    assert.notEqual(target.tabId, 5, 'A discarded copy must stay asleep');
+    return [
+      {
+        frameId: 0,
+        result: {
+          status: target.tabId === 2 ? 'possible' : target.tabId === 3 ? 'unknown' : 'clear',
+          reason: 'Editor state',
+          url,
+          frames: 0,
+        },
+      },
+    ];
+  };
+  f.tabs.get(5).discarded = true;
+  f.tabs.get(4).discarded = false;
+  const result = await bulk.closeDuplicates([{ url, keepIds: [1], closeIds: [2, 3, 4, 5] }]);
+  assert.equal(result.count, 2);
+  assert.deepEqual(result.lifecycle, { loaded: 1, unloaded: 1 });
+  assert.deepEqual(
+    result.protected.map((row) => row.tabId),
+    [2, 3],
+  );
+  assert.deepEqual([...f.tabs.keys()], [1, 2, 3]);
+});
+test('explicit close all handles pinned, active and playing copies and restores them as one batch', async () => {
+  const f = fixture(5),
+    bulk = bulkActions(f.api),
+    url = 'https://example.com/?q=a#one';
+  for (const tab of f.tabs.values()) tab.url = url;
+  f.tabs.get(2).active = true;
+  f.tabs.get(3).audible = true;
+  f.tabs.get(4).url += '-different';
+  const plan = { url, keepIds: [], closeIds: [1, 2, 3, 4] };
+  assert.equal((await bulk.closeDuplicates([plan], 1)).count, 0);
+  const result = await bulk.closeDuplicates([{ ...plan, closeAll: true }], 1);
+  assert.equal(result.count, 3);
+  assert.equal(result.skipped, 1);
+  assert.deepEqual([...f.tabs.keys()], [4, 5]);
+  const [batch] = await bulk.undoInfo();
+  assert.equal((await bulk.undo(batch.id)).count, 3);
+  assert([...f.tabs.values()].some((tab) => tab.url === url && tab.pinned));
+});
+test('explicit protected-copy selection only applies to the named rows and keeps checking the retained copy', async () => {
+  const f = fixture(6),
+    bulk = bulkActions(f.api),
+    url = 'https://example.com/page';
+  for (const tab of f.tabs.values()) tab.url = url;
+  f.tabs.get(2).active = true;
+  f.tabs.get(3).audible = true;
+  f.tabs.get(4).windowId = 2;
+  f.tabs.get(5).pendingUrl = url + '#elsewhere';
+  const plan = { url, keepIds: [6], closeIds: [1, 2, 3, 4, 5], protectedIds: [1, 2, 4, 5] };
+  const result = await bulk.closeDuplicates([plan], 1);
+  assert.equal(result.count, 2);
+  assert.deepEqual([...f.tabs.keys()], [3, 4, 5, 6]);
+  f.tabs.delete(6);
+  assert.equal(
+    (await bulk.closeDuplicates([{ ...plan, closeIds: [3], protectedIds: [3] }], 1)).count,
+    0,
+  );
+  assert(f.tabs.has(3));
+});
+test('explicit close all retains a changed page, concurrent moves, and tabs with detected edits', async () => {
+  const f = fixture(5),
+    bulk = bulkActions(f.api),
+    url = 'https://example.com/page';
+  for (const tab of f.tabs.values()) tab.url = url;
+  const script = f.api.scripting.executeScript;
+  f.api.scripting.executeScript = async (args) => {
+    const frames = await script(args),
+      id = args.target.tabId;
+    if (id === 1) f.tabs.get(id).url += '?changed';
+    if (id === 2) f.tabs.get(id).windowId = 2;
+    if (id === 3) Object.assign(frames[0].result, { status: 'possible', reason: 'Unsaved input' });
+    return frames;
+  };
+  const result = await bulk.closeDuplicates(
+    [{ url, closeIds: [1, 2, 3, 4], keepIds: [], closeAll: true }],
+    1,
+  );
+  assert.equal(result.count, 1);
+  assert.equal(result.skipped, 3);
+  assert.deepEqual([...f.tabs.keys()], [1, 2, 3, 5]);
+});
+test('closed lifecycle counts use the final tab state and exclude failed removals and unknown states', async () => {
+  const f = fixture(5),
+    bulk = bulkActions(f.api),
+    url = 'https://example.com/';
+  for (const tab of f.tabs.values()) tab.url = url;
+  f.tabs.get(2).discarded = false;
+  f.tabs.get(3).discarded = true;
+  const script = f.api.scripting.executeScript,
+    remove = f.api.tabs.remove;
+  f.api.scripting.executeScript = async (args) => {
+    if (args.target.tabId === 2) f.tabs.get(2).discarded = true;
+    return script(args);
+  };
+  f.api.tabs.remove = async (id) => {
+    if (id === 3) throw Error('tab removal failed');
+    return remove(id);
+  };
+  const result = await bulk.closeDuplicates([{ url, keepIds: [1], closeIds: [2, 3, 4] }]);
+  assert.equal(result.count, 2);
+  assert.equal(result.skipped, 1);
+  assert.deepEqual(result.lifecycle, { loaded: 0, unloaded: 1 });
 });
 test('each close has its own full minute and expires independently across worker restarts', async (t) => {
   let time = 100_000;
@@ -202,6 +374,10 @@ test('close and persistent undo recover all 80 tabs, beyond the old visible limi
   const recreated = bulkActions(f.api),
     info = await recreated.undoInfo();
   assert.equal(info[0].count, 80);
+  assert.deepEqual(
+    info[0].preview,
+    [0, 1, 2].map((index) => ({ title: `Page ${index}`, url: `https://example.com/${index}` })),
+  );
   assert.equal((await recreated.undo(info[0].id)).count, 80);
   assert.equal(f.tabs.size, 81);
   assert.deepEqual(await recreated.undoInfo(), []);
@@ -226,7 +402,9 @@ test('failed restores remain undoable and retry does not duplicate successful on
   const partial = await bulk.undo(id);
   assert.deepEqual({ count: partial.count, failed: partial.failed }, { count: 1, failed: 1 });
   assert.equal(f.tabs.get(partial.tabId).url, 'https://example.com/1');
-  assert.equal((await bulk.undoInfo())[0].count, 1);
+  const [remaining] = await bulk.undoInfo();
+  assert.equal(remaining.count, 1);
+  assert.deepEqual(remaining.preview, [{ title: 'Page 2', url: 'https://example.com/2' }]);
   f.api.tabs.create = original;
   const retry = await bulk.undo(id);
   assert.deepEqual({ count: retry.count, failed: retry.failed }, { count: 1, failed: 0 });
