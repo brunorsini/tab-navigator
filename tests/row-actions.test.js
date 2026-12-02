@@ -68,6 +68,14 @@ async function rows({ preview = false, duplicate, copies = duplicate?.count } = 
       match: {},
       lastAccessed: 1,
     },
+    {
+      kind: 'bookmark',
+      id: 'bookmark-3',
+      title: 'Reading notes',
+      url: 'https://example.org/',
+      folder: 'Reading',
+      match: {},
+    },
   ];
   const list = new Element('div');
   list.scrollTop = 0;
@@ -117,7 +125,10 @@ test('Close does not activate the tab; the rest of the row still navigates', asy
   assert.deepEqual(calls.at(-1), ['open', 0]);
   find('pick-tab')[0].click();
   assert.deepEqual(calls.at(-1), ['select', 1]);
-  assert.equal(find('row-close').length, 1, 'history entries have no tab to close');
+  assert.equal(find('row-close').length, 1, 'history and bookmarks have no tab to close');
+  assert.equal(find('pick-tab').length, 1, 'only open tabs support bulk actions');
+  find('result-title')[2].click();
+  assert.deepEqual(calls.at(-1), ['open', 2]);
 });
 test('Close is keyboard labeled and does not leak Enter to navigation handlers', async () => {
   const { find } = await rows(),
@@ -144,7 +155,7 @@ test('only repeated open tabs show their role in duplicate cleanup', async () =>
     const { find } = await rows({ duplicate: { count: 3, keeping } });
     const cues = find('duplicate-copy-cue');
     assert.equal(cues.length, 1);
-    assert.equal(cues[0].textContent, keeping ? 'Kept copy' : 'Extra copy');
+    assert.equal(cues[0].textContent, keeping ? 'Kept copy' : 'Duplicated tab');
     assert.match(cues[0].title, /3 open tabs have this exact address/);
   }
   const [passive] = (await rows({ copies: 2 })).find('duplicate-copy-cue');

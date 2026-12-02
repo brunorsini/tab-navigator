@@ -184,7 +184,7 @@ test('site mode respects private suffixes, and topic mode distinguishes site fun
   assert.deepEqual(mapGroups([], 'age'), []);
 });
 
-test('a slice distinguishes extra copies here from copies outside it, including pinned tabs', () => {
+test('a slice distinguishes duplicated tabs here from copies outside it, including pinned tabs', () => {
   const first = 'https://youtube.com/watch?v=first';
   const second = 'https://youtube.com/watch?v=second';
   const copies = [

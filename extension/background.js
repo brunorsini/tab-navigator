@@ -3,6 +3,7 @@ import { stepPreview } from './lib/preview.js';
 import { saveLibrary } from './lib/organizer.js';
 import { bulkActions } from './lib/bulk.js';
 import { openSplitView } from './lib/split-view.js';
+import { isBookmarkPage } from './lib/search.js';
 import {
   CAPTURE_ORIGINS,
   normalizeExcludedSites,
@@ -275,6 +276,13 @@ async function historySearch(query = '') {
   return [...unique.values()];
 }
 
+async function openAddress(url) {
+  const tabs = await chrome.tabs.query({});
+  const existing = tabs.find((tab) => !tab.incognito && (tab.pendingUrl || tab.url) === url);
+  if (existing) await activate(existing.id);
+  else await chrome.tabs.create({ url });
+}
+
 async function configureContext() {
   const prefs = await settings();
   const allowed = await chrome.permissions.contains({ origins: ORIGINS });
@@ -463,10 +471,15 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
       serial(async () => {
         if (!/^https?:\/\//.test(message.url || ''))
           throw new Error('This address cannot be opened.');
-        const tabs = await chrome.tabs.query({});
-        const existing = tabs.find((tab) => tab.url === message.url && !tab.incognito);
-        if (existing) await activate(existing.id);
-        else await chrome.tabs.create({ url: message.url });
+        await openAddress(message.url);
+      }),
+    'open-bookmark': () =>
+      serial(async () => {
+        if (!(await chrome.permissions.contains({ permissions: ['bookmarks'] })))
+          throw new Error('Allow bookmark access to open this saved page.');
+        const [bookmark] = await chrome.bookmarks.get(message.bookmarkId);
+        if (!isBookmarkPage(bookmark?.url)) throw new Error('This bookmark cannot be opened.');
+        await openAddress(bookmark.url);
       }),
     settings: () =>
       serial(async () => {

@@ -52,7 +52,7 @@ export function prepare(item) {
   const fields = [
     item.title,
     displayUrl(item.url),
-    item.group,
+    item.kind === 'bookmark' ? item.folder : item.group,
     item.description,
     item.headings,
     item.text,
@@ -112,9 +112,14 @@ export function match(item, rawQuery) {
     return {
       tier: 2,
       score: (6 - fieldIndex) * 100 + (fields[fieldIndex].startsWith(phrase) ? 30 : 0),
-      reason: ['', 'URL match', 'Tab group', 'Description', 'Page heading', 'Page text'][
-        fieldIndex
-      ],
+      reason: [
+        '',
+        'URL match',
+        item.kind === 'bookmark' ? 'Bookmark folder' : 'Tab group',
+        'Description',
+        'Page heading',
+        'Page text',
+      ][fieldIndex],
     };
   }
   if (quoted) return null;
@@ -155,7 +160,8 @@ export function rank(items, query, { currentId, order = 'recent', limit = Infini
     }
     // Within each quality tier, recent use wins over small field/position bonuses.
     // In Recent tabs the tab being used belongs above even the newest timestamp.
-    if (!hasQuery && a.kind !== b.kind) return a.kind === 'tab' ? -1 : 1;
+    const openFirst = Number(b.kind === 'tab') - Number(a.kind === 'tab');
+    if (!hasQuery && openFirst) return openFirst;
     if (
       !hasQuery &&
       order === 'recent' &&
@@ -169,7 +175,7 @@ export function rank(items, query, { currentId, order = 'recent', limit = Infini
         : item.lastAccessed;
     return (
       (date(b) || 0) - (date(a) || 0) ||
-      (a.kind !== b.kind ? (a.kind === 'tab' ? -1 : 1) : 0) ||
+      openFirst ||
       (hasQuery ? b.match.score - a.match.score : 0) ||
       String(a.title).localeCompare(String(b.title)) ||
       String(a.id).localeCompare(String(b.id))
@@ -178,12 +184,53 @@ export function rank(items, query, { currentId, order = 'recent', limit = Infini
   return result.slice(0, limit);
 }
 
+export function isBookmarkPage(url) {
+  return /^(?:https?|file|chrome):\/\/|^about:blank$/i.test(url || '');
+}
+
+export function bookmarkPages(tree) {
+  const pages = [];
+  function visit(node, folder) {
+    if (node.url) {
+      if (isBookmarkPage(node.url))
+        pages.push({
+          kind: 'bookmark',
+          id: `bookmark-${node.id}`,
+          bookmarkId: node.id,
+          title: node.title || node.url,
+          url: node.url,
+          folder,
+          lastAccessed: node.dateLastUsed || node.dateAdded || 0,
+        });
+      return;
+    }
+    const path = [folder, node.title].filter(Boolean).join(' / ');
+    for (const child of node.children || []) visit(child, path);
+  }
+  for (const root of tree) visit(root, '');
+  return pages;
+}
+
 export function combine(tabs, history, includeTabs, includeHistory) {
   const open = new Set(includeTabs ? tabs.map((tab) => tab.url) : []);
   return [
     ...(includeTabs ? tabs : []),
     ...(includeHistory ? history.filter((item) => !open.has(item.url)) : []),
   ];
+}
+
+// Collapse an identical saved row only after matching. A folder or saved title
+// can still find a bookmark when the open page didn't match that query.
+export function preferMatchingOpenTabs(ranked) {
+  const titles = new Map();
+  for (const item of ranked) {
+    if (item.kind !== 'tab') continue;
+    if (!titles.has(item.url)) titles.set(item.url, new Set());
+    titles.get(item.url).add(item.title);
+  }
+  return ranked.filter(
+    (item) => item.kind !== 'bookmark' || !titles.get(item.url)?.has(item.title),
+  );
 }
 
 export function excerpt(item, query) {

@@ -135,7 +135,7 @@ function peek(group) {
   const titles = [...new Set(items.map((t) => t.title || t.url))].slice(0, 3);
   const { extra, outside } = duplicateSummary(items, copyCounts);
   const copies = extra
-    ? quantity(extra, 'extra copy', 'extra copies')
+    ? quantity(extra, 'duplicated tab', 'duplicated tabs')
     : outside
       ? quantity(outside, 'copy elsewhere', 'copies elsewhere')
       : '';
@@ -287,7 +287,7 @@ function drawMap() {
     if (extra || outside) {
       const hint = node(
         'small',
-        extra ? quantity(extra, 'extra copy', 'extra copies') : 'Copies elsewhere',
+        extra ? quantity(extra, 'duplicated tab', 'duplicated tabs') : 'Copies elsewhere',
       );
       hint.className = 'legend-copies';
       name.append(hint);
@@ -610,11 +610,11 @@ function render() {
   const closable = scopeCloseGroups.reduce((sum, group) => sum + group.closeIds.length, 0);
   $('close-scope-duplicates').hidden = !closable;
   $('close-scope-duplicates').textContent =
-    'Close ' + quantity(closable, 'extra copy', 'extra copies');
+    'Close ' + quantity(closable, 'duplicated tab', 'duplicated tabs');
   const held = extra - closable;
   $('in-use-extras').hidden = !held;
   $('in-use-extras').textContent =
-    quantity(held, 'extra copy', 'extra copies') +
+    quantity(held, 'duplicated tab', 'duplicated tabs') +
     (held === 1 ? ' is' : ' are') +
     ' in use and will stay open.';
   $('count').textContent =
@@ -624,7 +624,7 @@ function render() {
   $('review-scope-duplicates').hidden = !extra;
   const elsewhere = quantity(outside, 'matching tab', 'matching tabs') + ' outside this selection';
   $('duplicate-summary').textContent = extra
-    ? quantity(extra, 'extra copy', 'extra copies') +
+    ? quantity(extra, 'duplicated tab', 'duplicated tabs') +
       ' across ' +
       quantity(repeated, 'repeated page')
     : elsewhere;
@@ -715,7 +715,7 @@ function updateWorkspaceNav() {
   $('view-map').setAttribute('aria-pressed', String(!isReview));
   $('view-duplicates').setAttribute('aria-pressed', String(isReview));
   const { extra } = duplicateSummary(members, copyCounts);
-  const count = quantity(extra, 'extra copy', 'extra copies');
+  const count = quantity(extra, 'duplicated tab', 'duplicated tabs');
   $('view-extra-count').textContent = extra.toLocaleString();
   $('view-extra-count').hidden = !extra;
   $('view-duplicates').setAttribute('aria-label', 'Duplicates, ' + count);
@@ -914,7 +914,7 @@ async function closeExtraCopies() {
   if (busy || workspaceView !== 'map' || !currentScope() || !scopeCloseGroups.length) return;
   const groups = scopeCloseGroups.map(({ url, keepIds, closeIds }) => ({ url, keepIds, closeIds }));
   setBusy(true);
-  status('Closing extra copies…');
+  status('Closing duplicated tabs…');
   try {
     const result = await request('close-duplicates', { groups, windowId, unpinnedScope: true });
     await refresh();

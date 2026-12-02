@@ -27,7 +27,7 @@ if (mascot && motion) {
   }
 }
 
-const build = '1.10.3';
+const build = '1.10.7';
 await startPopup({
   document,
   location,
@@ -47,12 +47,14 @@ await startPopup({
     'search-shortcut',
     'tabs-filter',
     'history-filter',
+    'bookmarks-filter',
     'tab-count',
     'domain-filter',
     'window-filter',
     'select-all',
-    'duplicates',
     'organize-tabs',
+    'organize-label',
+    'organize-dupes',
     'search-duplicates',
     'duplicate-summary',
     'close-search-duplicates',

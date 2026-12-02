@@ -201,8 +201,8 @@ async function mountReview(host, { getContext, onRefresh, onBusy, onTabAction } 
     else
       $('stat-two-label').textContent = embedded
         ? extra === 1
-          ? 'extra copy'
-          : 'extra copies'
+          ? 'duplicated tab'
+          : 'duplicated tabs'
         : 'open copies';
     $('stat-three').textContent = count.toLocaleString();
     $('stat-three-label').textContent = 'marked to close';

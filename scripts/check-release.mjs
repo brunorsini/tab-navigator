@@ -122,6 +122,12 @@ export async function checkRelease() {
       );
     }
     if (file.endsWith('.html')) {
+      if (file === 'tour.html') {
+        for (const [, attribute, name] of text.matchAll(/\bdata-(clip|poster)="([^"]+)"/g)) {
+          const media = `media/${name}.${attribute === 'clip' ? 'mp4' : 'jpg'}`;
+          assert(files.includes(media), `Tour media missing from package: ${media}`);
+        }
+      }
       const localIds = new Set(
         Array.from(text.matchAll(/\sid\s*=\s*(["'])([\w-]+)\1/g), (match) => '#' + match[2]),
       );

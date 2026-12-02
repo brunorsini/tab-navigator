@@ -151,24 +151,16 @@ try {
     false,
     'the search cannot close copies outside its results',
   );
-  assert.equal(await popup.locator('#duplicates').innerText(), '3 extra copies');
-  for (const [id, view] of [
-    ['organize-tabs', 'map'],
-    ['duplicates', 'duplicates'],
-  ]) {
-    const [workspace] = await Promise.all([
-      context.waitForEvent('page'),
-      popup.locator('#' + id).click(),
-    ]);
-    await workspace.locator('#view-' + view + '[aria-pressed="true"]').waitFor();
-    assert.equal(new URL(workspace.url()).pathname, '/organize.html');
-    await workspace
-      .locator(view === 'map' ? '#map-legend button' : '#duplicate-view .duplicate-card')
-      .first()
-      .waitFor();
-    await workspace.close();
-    await popup.bringToFront();
-  }
+  const organize = popup.locator('#selection-bar').getByRole('link');
+  assert.equal(await organize.count(), 1);
+  await organize.filter({ hasText: /Organize tabs\s*\(3 duplicated tabs\)/ }).waitFor();
+  const [workspace] = await Promise.all([context.waitForEvent('page'), organize.press('Enter')]);
+  await workspace.locator('#view-map[aria-pressed="true"]').waitFor();
+  assert.equal(new URL(workspace.url()).pathname, '/organize.html');
+  await workspace.locator('#view-duplicates').click();
+  await workspace.locator('#duplicate-view .duplicate-card').first().waitFor();
+  await workspace.close();
+  await popup.bringToFront();
   await pages[1].evaluate((title) => {
     document.title = title;
   }, sites.soundings.title);
@@ -459,6 +451,7 @@ try {
   assert.equal(await copies(soundings), 1);
   assert.equal(await copies(notes), 2);
   assert.equal(await copies(notes + '#east'), 1);
+  await organize.filter({ hasText: /\(1 duplicated tab\)/ }).waitFor();
   await undo.click();
   await waitForOptionState(
     async (url) => (await chrome.tabs.query({})).filter((t) => t.url === url).length === 3,
@@ -472,7 +465,9 @@ try {
         .every((tab) => tab.status === 'complete' && !tab.pendingUrl),
     hostSuffix,
   );
-  await popup.locator('#close-search-duplicates', { hasText: 'Close all 3 extras' }).click();
+  await popup
+    .locator('#close-search-duplicates', { hasText: 'Close all 3 duplicated tabs' })
+    .click();
   await undo.waitFor();
   assert.equal(
     await undo.textContent(),
@@ -483,6 +478,7 @@ try {
   assert.equal(await copies(notes), 1);
   assert.equal(await copies(notes + '#east'), 1);
   assert(!context.pages().some((page) => page.url().includes('/review.html')));
+  await organize.filter({ hasText: /^\s*Organize tabs\s*↗\s*$/ }).waitFor();
   await undo.click();
   await waitForOptionState(
     async (url) => (await chrome.tabs.query({})).filter((t) => t.url === url).length === 2,

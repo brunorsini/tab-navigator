@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en" data-theme="dark" data-palette-build="1.10.3">
+<html lang="en" data-theme="dark" data-palette-build="1.10.7">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Tab Navigator — Find your tab</title>
     <link rel="stylesheet" href="ui.css" />
-    <script type="module" src="popup.js?ui=1.10.3"></script>
+    <script type="module" src="popup.js?ui=1.10.7"></script>
     <link rel="stylesheet" href="controls.css" />
   </head>
   <body class="popup">
@@ -61,7 +61,7 @@
           spellcheck="false"
           autofocus
           placeholder="Aye! Where to?"
-          aria-label="Search tabs and history"
+          aria-label="Search tabs, history, and bookmarks"
           role="combobox"
           aria-autocomplete="list"
           aria-controls="results"
@@ -81,6 +81,9 @@
           </button>
           <button id="history-filter" class="filter" aria-pressed="false">
             <span class="check" aria-hidden="true">✓</span>History
+          </button>
+          <button id="bookmarks-filter" class="filter" aria-pressed="false">
+            <span class="check" aria-hidden="true">✓</span>Bookmarks
           </button>
         </div>
         <div class="view-filters">
@@ -111,15 +114,8 @@
           href="organize.html"
           target="_blank"
           rel="noopener"
-          >Organize tabs ↗</a
-        ><a
-          id="duplicates"
-          class="text-button duplicates-link"
-          href="organize.html?view=duplicates"
-          target="_blank"
-          rel="noopener"
-          hidden
-          >Duplicates</a
+          ><span id="organize-label">Organize tabs</span><span id="organize-dupes"></span>
+          <span aria-hidden="true">↗</span></a
         ><span id="selection-count" role="status" aria-live="polite"></span
         ><button id="clear-selection" class="text-button" hidden>Clear</button>
       </div>
@@ -156,7 +152,12 @@
           <span id="order-hint" class="order-hint">Most recent first</span>
         </div>
       </div>
-      <div id="results" class="results" role="listbox" aria-label="Matching tabs and history"></div>
+      <div
+        id="results"
+        class="results"
+        role="listbox"
+        aria-label="Matching tabs, history, and bookmarks"
+      ></div>
       <div id="empty" class="empty" hidden>
         <span class="empty-symbol" aria-hidden="true">⌕</span>
         <h1 id="empty-title">A little space to think.</h1>

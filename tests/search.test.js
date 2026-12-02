@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { prepare, rank, combine, normalize, excerpt } from '../extension/lib/search.js';
+import {
+  prepare,
+  rank,
+  combine,
+  normalize,
+  excerpt,
+  bookmarkPages,
+  preferMatchingOpenTabs,
+} from '../extension/lib/search.js';
 const tab = (id, title, url = 'https://example.com', extra = {}) =>
   prepare({ id: `tab-${id}`, tabId: id, kind: 'tab', title, url, lastAccessed: id, ...extra });
 test('exact phrases rank ahead of partial words and typos', () => {
@@ -89,6 +97,47 @@ test('history is deduplicated against open tabs only when tabs are enabled', () 
 test('exact history matches can beat fuzzy tab matches', () => {
   const history = prepare({ kind: 'history', title: 'YouTube', url: 'https://youtube.com' });
   assert.equal(rank([tab(1, 'YouTub'), history], 'youtube')[0].kind, 'history');
+});
+test('bookmark search finds a saved title, address, and nested folder even when its page is open', () => {
+  const url = 'https://library.example/collection/42';
+  const pages = bookmarkPages([
+    {
+      title: '',
+      children: [
+        {
+          title: 'Research',
+          children: [
+            {
+              title: 'Architecture',
+              children: [
+                { id: '8', title: 'Field notebook', url, dateAdded: 1 },
+                { id: '9', title: 'Script', url: 'javascript:void(0)' },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ]);
+  assert.equal(pages.length, 1);
+  assert.equal(pages[0].folder, 'Research / Architecture');
+  const items = [tab(1, 'Untitled document', url), ...pages.map(prepare)];
+  for (const query of ['field notebook', 'research', 'architecture', 'collection/42']) {
+    assert.ok(
+      preferMatchingOpenTabs(rank(items, query)).some((item) => item.bookmarkId === '8'),
+      query,
+    );
+  }
+  assert.equal(rank(items, 'research')[0].match.reason, 'Bookmark folder');
+  const sameTitle = [tab(2, 'Field notebook', url), ...pages.map(prepare)];
+  assert.deepEqual(
+    preferMatchingOpenTabs(rank(sameTitle, 'field notebook')).map((item) => item.kind),
+    ['tab'],
+  );
+  assert.deepEqual(
+    preferMatchingOpenTabs(rank(sameTitle, 'architecture')).map((item) => item.kind),
+    ['bookmark'],
+  );
 });
 test('large indexes return the full count and preserve optional explicit limits', () => {
   const items = Array.from({ length: 2500 }, (_, i) =>

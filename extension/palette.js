@@ -1,4 +1,12 @@
-import { prepare, rank, combine, displayUrl, excerpt } from './lib/search.js';
+import {
+  prepare,
+  rank,
+  combine,
+  displayUrl,
+  excerpt,
+  bookmarkPages,
+  preferMatchingOpenTabs,
+} from './lib/search.js';
 import { highlightRanges } from './lib/highlight.js';
 import { recency } from './lib/recency.js';
 import { splitAvailability } from './lib/split-view.js';
@@ -27,10 +35,11 @@ const uiBuild = new URL(import.meta.url).searchParams.get('ui');
 const selectionKey = /Mac/.test(navigator.platform) ? '⌘ ↵' : 'Ctrl ↵';
 $('selection-shortcut').textContent = selectionKey;
 // Each opening starts with the user's main job: finding an open tab.
-const sources = { tabs: true, history: false };
+const sources = { tabs: true, history: false, bookmarks: false };
 let data,
   tabs = [],
   history = [],
+  bookmarks = [],
   results = [],
   selected = 0,
   selectionMoved = false,
@@ -137,8 +146,11 @@ function highlight(text, query) {
   return frag;
 }
 function syncFilters() {
-  $('results').classList.toggle('mixed-sources', sources.tabs && sources.history);
-  for (const key of ['tabs', 'history'])
+  $('results').classList.toggle(
+    'mixed-sources',
+    sources.tabs && (sources.history || sources.bookmarks),
+  );
+  for (const key of Object.keys(sources))
     $(`${key}-filter`).setAttribute('aria-pressed', String(sources[key]));
   $('window-filter').setAttribute('aria-pressed', String(data.settings.currentWindow));
   $('window-filter').firstChild.textContent = data.settings.currentWindow
@@ -220,18 +232,20 @@ function syncDuplicateIndex(scopedTabs) {
     extra += copies.length - 1;
     for (const tab of copies) openCopyCounts.set(tab.tabId, copies.length);
   }
-  const shortcut = $('duplicates');
-  shortcut.hidden = !extra;
-  shortcut.textContent = extra.toLocaleString() + (extra === 1 ? ' extra copy' : ' extra copies');
-  shortcut.title = 'Review duplicates in Organize tabs';
-  const from = data.currentId ? 'from=' + data.currentId : '';
-  shortcut.href = 'organize.html?view=duplicates' + (from ? '&' + from : '');
   const organize = $('organize-tabs');
   const workspace = data.returnWorkspace;
-  organize.href = workspace?.url || 'organize.html' + (from ? '?' + from : '');
-  organize.textContent = workspace
-    ? (workspace.kind === 'review' ? 'Return to review' : 'Return to Organize') + ' ↗'
-    : 'Organize tabs ↗';
+  const label = workspace
+    ? workspace.kind === 'review'
+      ? 'Return to review'
+      : 'Return to Organize'
+    : 'Organize tabs';
+  organize.href =
+    workspace?.url || 'organize.html' + (data.currentId ? '?from=' + data.currentId : '');
+  $('organize-label').textContent = label;
+  const count = extra.toLocaleString();
+  const duplicateLabel = count + (extra === 1 ? ' duplicated tab' : ' duplicated tabs');
+  $('organize-dupes').textContent = extra ? ' (' + duplicateLabel + ')' : '';
+  organize.title = extra ? label + ' · ' + duplicateLabel : label;
 }
 $('organize-tabs').addEventListener('click', async (event) => {
   const workspace = data?.returnWorkspace;
@@ -264,11 +278,17 @@ function render(reset = true) {
       results.findIndex((item) => item.tabId === preview.ids[preview.index]),
     );
   } else {
-    const ranked = rank(
-      combine(scopedTabs, history, sources.tabs, sources.history && Boolean(query.trim())),
-      query,
-      { currentId: data.currentId },
+    const candidates = combine(
+      scopedTabs,
+      history,
+      sources.tabs,
+      sources.history && Boolean(query.trim()),
     );
+    // Keep saved titles and folder paths searchable even when the address is already open.
+    const matches = rank(sources.bookmarks ? candidates.concat(bookmarks) : candidates, query, {
+      currentId: data.currentId,
+    });
+    const ranked = sources.tabs && sources.bookmarks ? preferMatchingOpenTabs(matches) : matches;
     // A restored tab is a deliberate navigation. Give it its ranked position
     // instead of appending it below every survivor in the frozen order.
     const target = pendingActionTarget();
@@ -304,22 +324,34 @@ function render(reset = true) {
       ? 'BEST MATCHES'
       : sources.tabs
         ? 'RECENT TABS'
-        : 'SEARCH HISTORY';
+        : sources.bookmarks
+          ? 'BOOKMARKS'
+          : 'SEARCH HISTORY';
   syncOrderHint();
   $('order-hint').hidden = !preview && !query && !sources.tabs;
   const tabCount = available.size,
-    historyCount = results.length - tabCount;
+    bookmarkCount = results.filter((item) => item.kind === 'bookmark').length,
+    historyCount = results.length - tabCount - bookmarkCount;
   $('result-total').textContent = preview
     ? `${selected + 1} / ${results.length}`
-    : `${tabCount.toLocaleString()} ${query ? 'matching ' : ''}tabs${historyCount ? ` · ${historyCount.toLocaleString()} history results*` : ''}`;
+    : [
+        sources.tabs && `${tabCount.toLocaleString()} ${query ? 'matching ' : ''}tabs`,
+        sources.bookmarks &&
+          `${bookmarkCount.toLocaleString()} bookmark${bookmarkCount === 1 ? '' : 's'}`,
+        sources.history &&
+          (historyCount || (!sources.tabs && !sources.bookmarks)) &&
+          `${historyCount.toLocaleString()} history results*`,
+      ]
+        .filter(Boolean)
+        .join(' · ');
   $('result-total').title = sources.history
     ? 'Tab count is complete. History results are limited to the candidates returned by Chrome.'
-    : 'Every matching open tab is counted and selectable.';
+    : 'Results from the enabled search sources.';
   $('empty').hidden = results.length > 0;
   $('results').hidden = !results.length;
   if (!results.length) {
-    const none = !sources.tabs && !sources.history;
-    const historyOnly = !sources.tabs && sources.history && !query.trim();
+    const none = !Object.values(sources).some(Boolean);
+    const historyOnly = !sources.tabs && !sources.bookmarks && sources.history && !query.trim();
     $('empty-title').textContent = none
       ? 'Choose where to look.'
       : historyOnly
@@ -328,12 +360,14 @@ function render(reset = true) {
           ? 'No matching pages.'
           : 'A little space to think.';
     $('empty-message').textContent = none
-      ? 'Turn on Tabs, History, or both to start searching.'
+      ? 'Turn on Tabs, History, or Bookmarks to start searching.'
       : historyOnly
         ? 'Type a title, website, or phrase to search your history.'
         : query
           ? 'Try a title, a website, or a few words you remember. Use quotes for an exact phrase.'
-          : 'Your open tabs will appear here.';
+          : sources.bookmarks
+            ? 'Saved bookmarks will appear here.'
+            : 'Your open tabs will appear here.';
   }
   if (reset) $('results').scrollTop = 0;
   syncFilters();
@@ -413,6 +447,7 @@ function renderRows(force = false) {
       item = results[index],
       query = preview ? '' : input.value;
     const row = node('div', 'result');
+    row.dataset.kind = item.kind;
     row.id = `result-${index}`;
     row.dataset.index = index;
     row.setAttribute('role', 'option');
@@ -436,9 +471,10 @@ function renderRows(force = false) {
       const url = node('span', 'result-url');
       url.append(highlight(displayUrl(item.url), query));
       meta.append(url);
-      if (item.group) {
+      if (item.folder || item.group) {
         const label = node('span', 'meta-tag');
-        label.append(highlight(item.group, query));
+        label.append(highlight(item.folder || item.group, query));
+        if (item.folder) label.title = item.folder;
         meta.append(label);
       }
       if (item.pinned) meta.append(node('span', 'meta-tag', 'Pinned'));
@@ -472,9 +508,10 @@ function renderRows(force = false) {
     const tail = node('div', 'result-end');
     const details = node('div', 'result-status');
     if (item.kind === 'history') details.append(node('span', 'result-tag', 'History'));
+    if (item.kind === 'bookmark') details.append(node('span', 'result-tag', 'Bookmark'));
     if (isCurrent) {
       if (!isOrigin) details.append(node('span', 'current-tab-label', 'Current tab'));
-    } else {
+    } else if (item.kind !== 'bookmark') {
       const when = recency(item.lastAccessed);
       const time = node('time', `recency recency--${when.tone}`, when.label);
       time.title = when.title;
@@ -490,7 +527,7 @@ function renderRows(force = false) {
         duplicate
           ? duplicate.keeping
             ? 'Kept copy'
-            : 'Extra copy'
+            : 'Duplicated tab'
           : copies.toLocaleString() + ' copies',
       );
       if (duplicate) cue.dataset.keeping = String(duplicate.keeping);
@@ -500,7 +537,13 @@ function renderRows(force = false) {
     const rowActions = node('div', 'row-actions');
     const enter = node('span', 'enter-key');
     if (layout.hasOrigin)
-      enter.append(node('span', 'enter-verb', isCurrent ? 'Stay here' : 'Switch'));
+      enter.append(
+        node(
+          'span',
+          'enter-verb',
+          isCurrent ? 'Stay here' : item.kind === 'tab' ? 'Switch' : 'Open',
+        ),
+      );
     enter.append(node('span', 'return-glyph', '↵'));
     rowActions.append(enter);
     if (isOrigin) {
@@ -527,7 +570,9 @@ function renderRows(force = false) {
     row.append(icon, copy, tail);
     row.title = isOrigin
       ? `${pageTitle}\nClick to stay on this tab`
-      : `${item.title}\n${item.url}${item.group ? `\nGroup: ${item.group}` : ''}`;
+      : [item.title, item.url, item.folder || (item.group && `Group: ${item.group}`)]
+          .filter(Boolean)
+          .join('\n');
     row.addEventListener('click', (event) => {
       if (busy) return;
       if (!preview && item.kind === 'tab' && (event.metaKey || event.ctrlKey))
@@ -581,7 +626,7 @@ function setSelected(index, scroll = true) {
   input.setAttribute('aria-activedescendant', `result-${selected}`);
   const target = results[selected];
   $('enter-label').textContent =
-    target.kind === 'history'
+    target.kind !== 'tab'
       ? 'open page'
       : target.tabId === data.currentId
         ? 'stay here'
@@ -604,6 +649,8 @@ function togglePicked(id) {
 function syncSelection() {
   searchDuplicates.setBusy(busy);
   const count = results.filter((item) => item.kind === 'tab').length;
+  $('select-all').hidden = !sources.tabs;
+  $('selection-shortcut').parentElement.hidden = !sources.tabs;
   $('select-all').textContent = `Select all ${count.toLocaleString()} tabs`;
   $('select-all').disabled = !count || busy;
   $('selection-count').textContent = picked.size ? `${picked.size.toLocaleString()} selected` : '';
@@ -874,10 +921,10 @@ async function open(index) {
   if (!item || opening || busy) return;
   opening = true;
   try {
-    await request(
-      item.kind === 'tab' ? 'activate' : 'open-history',
-      item.kind === 'tab' ? { tabId: item.tabId } : { url: item.url },
-    );
+    if (item.kind === 'tab') await request('activate', { tabId: item.tabId });
+    else if (item.kind === 'bookmark')
+      await request('open-bookmark', { bookmarkId: item.bookmarkId });
+    else await request('open-history', { url: item.url });
     window.close();
   } catch (error) {
     notice(error.message);
@@ -957,7 +1004,9 @@ input.addEventListener('keydown', (event) => {
     const item = results[selected];
     if (item?.kind === 'tab') togglePicked(item.tabId);
     else if (item)
-      notice('Only open tabs can be selected. Press Enter to open this history result.');
+      notice(
+        `Only open tabs can be selected. Press Enter to open this ${item.kind === 'bookmark' ? 'bookmark' : 'history result'}.`,
+      );
     return;
   }
   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -1034,6 +1083,70 @@ for (const key of ['tabs', 'history'])
     if (sources.history && input.value.trim()) fetchHistory(input.value, ++searchVersion);
     input.focus();
   });
+let bookmarkRead = 0;
+let bookmarkTimer;
+let bookmarkEvents = [];
+function disableBookmarkSearch() {
+  sources.bookmarks = false;
+  bookmarks = [];
+  bookmarkRead++;
+  clearTimeout(bookmarkTimer);
+  for (const event of bookmarkEvents) event.removeListener(scheduleBookmarkRead);
+  bookmarkEvents = [];
+  releaseOrder();
+  render();
+}
+async function readBookmarks() {
+  const version = ++bookmarkRead;
+  try {
+    const tree = await chrome.bookmarks.getTree();
+    if (version !== bookmarkRead || !sources.bookmarks) return;
+    bookmarks = bookmarkPages(tree).map(prepare);
+    render(false);
+  } catch {
+    if (version !== bookmarkRead) return;
+    disableBookmarkSearch();
+    notice('Chrome could not read your bookmarks. Click Bookmarks to try again.');
+  }
+}
+function scheduleBookmarkRead() {
+  clearTimeout(bookmarkTimer);
+  bookmarkRead++;
+  bookmarkTimer = setTimeout(readBookmarks, 100);
+}
+$('bookmarks-filter').addEventListener('click', async () => {
+  if (!data) return;
+  const button = $('bookmarks-filter');
+  if (sources.bookmarks) {
+    disableBookmarkSearch();
+    input.focus();
+    return;
+  }
+  button.disabled = true;
+  try {
+    // Request from the click itself so Chrome can verify the user gesture.
+    if (!(await chrome.permissions.request({ permissions: ['bookmarks'] }))) {
+      notice('Allow bookmark access to search saved pages.');
+      return;
+    }
+    sources.bookmarks = true;
+    notice('');
+    const api = chrome.bookmarks;
+    bookmarkEvents = [api.onCreated, api.onChanged, api.onMoved, api.onRemoved];
+    for (const event of bookmarkEvents) event.addListener(scheduleBookmarkRead);
+    releaseOrder();
+    await readBookmarks();
+  } catch {
+    disableBookmarkSearch();
+    notice('Chrome could not enable bookmark search. Click Bookmarks to try again.');
+  } finally {
+    button.disabled = false;
+    input.focus();
+  }
+});
+chrome.permissions.onRemoved.addListener(({ permissions = [] }) => {
+  if (sources.bookmarks && permissions.includes('bookmarks')) disableBookmarkSearch();
+});
 $('window-filter').addEventListener(
   'click',
   () => data && updateSettings({ currentWindow: !data.settings.currentWindow }),

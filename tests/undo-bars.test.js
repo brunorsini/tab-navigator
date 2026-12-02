@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createUndoBars } from '../extension/lib/undo-bars.js';
 
-function fixture(start = 100_000) {
+function fixture(start = 100_000, session) {
   let time = start,
     next = 0;
   const timers = new Map(),
@@ -58,7 +58,11 @@ function fixture(start = 100_000) {
     }
   }
   const search = new Element('input');
-  const document = { createElement: (tag) => new Element(tag), querySelector: () => search };
+  const document = {
+    createElement: (tag) => new Element(tag),
+    querySelector: () => search,
+    defaultView: { chrome: { storage: { session } } },
+  };
   const container = new Element('div');
   const bars = createUndoBars(container, {
     document,
@@ -85,18 +89,34 @@ function fixture(start = 100_000) {
     }
     time = until;
   };
-  const [latest, history] = container.children;
+  function byClass(node, cls) {
+    if (node?.className?.split(' ').includes(cls)) return node;
+    for (const child of node?.children || []) {
+      const match = byClass(child, cls);
+      if (match) return match;
+    }
+  }
+  const visible = (node) =>
+    Boolean(node && !node.hidden && (node === container || visible(node.parent)));
+  const history = byClass(container, 'undo-history');
   const parts = (row) => {
-    const [progress, copy, button, toggle] = row.children;
-    const [heading, detail] = copy.children;
-    return { progress, heading, detail, button, toggle, copy };
+    if (!visible(row)) return;
+    return {
+      heading: byClass(row, 'undo-heading'),
+      detail: byClass(row, 'undo-detail'),
+      copy: byClass(row, 'undo-copy'),
+      button: byClass(row, 'undo-restore'),
+      dismiss: byClass(row, 'undo-dismiss'),
+      progress: byClass(row, 'undo-timer'),
+    };
   };
   return {
     bars,
     container,
-    latest: () => parts(latest.children[0]),
+    latest: () => parts(byClass(byClass(container, 'undo-latest'), 'undo-action')),
+    toggle: () => byClass(container, 'undo-history-toggle'),
     history,
-    earlier: () => history.children.map(parts),
+    earlier: () => history.children.map(parts).filter(Boolean),
     restores,
     advance,
     timers,
@@ -132,7 +152,8 @@ const third = {
 test('one named Restore is visible by default; earlier choices show titles and addresses and restore by id', () => {
   const f = fixture(120_000);
   f.bars.set([first, second, third]);
-  const { heading, detail, button, toggle } = f.latest();
+  const { heading, detail, button } = f.latest();
+  const toggle = f.toggle();
   assert.equal(heading.textContent, 'Closed Field guide');
   assert.equal(detail.textContent, 'example.com/chapter-three');
   assert.equal(button.textContent, 'Restore');
@@ -167,20 +188,21 @@ test('one named Restore is visible by default; earlier choices show titles and a
 
 test('earlier actions retain their original countdown when expanded and expire independently', () => {
   const f = fixture(120_000);
-  f.bars.set([first, second]);
-  f.advance(30_000);
-  f.latest().toggle.listeners.click();
+  const expiring = { ...first, at: 70_000, expiresAt: 130_000 };
+  f.bars.set([expiring, second]);
+  f.toggle().listeners.click();
   const [row] = f.earlier();
+  assert.equal(row.progress.style.animationDuration, '60000ms');
   assert.equal(row.progress.style.animationDelay, '-50000ms');
   assert.equal(f.timers.size, 1);
   row.button.focus();
   f.advance(10_001);
-  assert.equal(f.latest().toggle.hidden, true);
+  assert.equal(f.toggle().hidden, true);
   assert.equal(f.history.hidden, true);
   assert.equal(f.document.activeElement, f.latest().button);
   row.button.listeners.click();
   assert.deepEqual(f.restores, []);
-  f.advance(20_000);
+  f.advance(50_000);
   assert.equal(f.container.hidden, true);
   assert.equal(f.timers.size, 0);
   assert.equal(f.document.activeElement, f.search);
@@ -190,7 +212,8 @@ test('rerenders retain focus targets and clocks; reopening uses the remaining ti
   const legacy = { id: 'old', count: 2, at: 100_000 };
   const f = fixture();
   f.bars.set([legacy]);
-  const { button, progress, heading, toggle } = f.latest();
+  const { button, progress, heading } = f.latest();
+  const toggle = f.toggle();
   assert.equal(heading.textContent, 'Closed 2 tabs');
   assert.equal(toggle.hidden, true);
   f.advance(20_000);
@@ -204,7 +227,10 @@ test('rerenders retain focus targets and clocks; reopening uses the remaining ti
   assert.deepEqual(f.restores, ['old']);
   const reopened = fixture(145_000);
   reopened.bars.set([legacy]);
-  assert.equal(reopened.latest().progress.style.animationDelay, '-45000ms');
+  assert.ok(!reopened.latest());
+  assert.match(reopened.toggle().textContent, /Recently closed/i);
+  reopened.toggle().listeners.click();
+  assert.equal(reopened.earlier()[0].progress.style.animationDelay, '-45000ms');
   reopened.advance(15_001);
   assert.equal(reopened.container.hidden, true);
 });
@@ -214,8 +240,8 @@ test('successful undo removes only its action; partial restores renew only their
   f.bars.set([first, second]);
   f.bars.set([first]);
   const { button, progress } = f.latest();
-  f.advance(30_000);
-  f.bars.set([{ ...first, count: 1, preview: [first.preview[1]], expiresAt: 210_000 }]);
+  f.advance(5_000);
+  f.bars.set([{ ...first, count: 1, preview: [first.preview[1]], expiresAt: 185_000 }]);
   assert.equal(f.latest().button, button);
   assert.equal(f.latest().heading.textContent, 'Closed Budget');
   assert.notEqual(f.latest().progress, progress);
@@ -230,9 +256,105 @@ test('leaving preview recreates only the remaining countdown', () => {
   f.bars.set([first]);
   f.bars.set([first], { hidden: true });
   assert.equal(f.container.hidden, true);
-  f.advance(35_000);
+  f.advance(15_000);
   f.bars.set([first]);
-  assert.equal(f.latest().progress.style.animationDelay, '-35000ms');
-  f.advance(25_001);
+  assert.equal(f.latest().progress.style.animationDelay, '-15000ms');
+  f.advance(15_001);
+  assert.ok(!f.latest());
+  assert.match(f.toggle().textContent, /Recently closed/i);
+  f.advance(30_000);
   assert.equal(f.container.hidden, true);
+});
+
+test('the banner lasts 30 seconds and its batch can still be restored for the full minute', () => {
+  const f = fixture();
+  f.bars.set([first]);
+  const { progress, button } = f.latest();
+  assert.equal(progress.style.animationDuration, '30000ms');
+  button.focus();
+  f.advance(29_999);
+  assert.equal(f.latest().button, button);
+  f.advance(2);
+  assert.ok(!f.latest());
+  assert.equal(f.toggle().hidden, false);
+  assert.match(f.toggle().textContent, /Recently closed/i);
+  assert.equal(f.document.activeElement, f.toggle());
+  assert.equal(f.history.hidden, true);
+  f.toggle().listeners.click();
+  const [row] = f.earlier();
+  assert.equal(row.button.textContent, 'Restore 5 tabs');
+  f.advance(29_998);
+  row.button.listeners.click();
+  assert.deepEqual(f.restores, ['five']);
+  f.advance(2);
+  assert.equal(f.container.hidden, true);
+  row.button.listeners.click();
+  assert.deepEqual(f.restores, ['five']);
+});
+
+test('dismissing expanded notifications collapses all batches and a fresh close shows a new banner', () => {
+  const f = fixture(120_000);
+  f.bars.set([first, second]);
+  f.toggle().listeners.click();
+  assert.equal(f.earlier().length, 1);
+  const { dismiss } = f.latest();
+  assert.match(dismiss.attributes['aria-label'], /dismiss/i);
+  assert.equal(dismiss.parent.children.at(-1), dismiss);
+  dismiss.focus();
+  dismiss.listeners.click();
+  assert.ok(!f.latest());
+  assert.deepEqual(f.earlier(), []);
+  assert.equal(f.document.activeElement, f.toggle());
+  assert.deepEqual(f.restores, []);
+  f.bars.set([first, second]);
+  assert.ok(!f.latest());
+  assert.match(f.toggle().textContent, /Recently closed/i);
+  f.toggle().listeners.click();
+  assert.deepEqual(
+    f.earlier().map((row) => row.heading.textContent),
+    ['Closed Field guide', 'Closed 5 tabs'],
+  );
+  f.earlier()[1].button.listeners.click();
+  assert.deepEqual(f.restores, ['five']);
+  f.advance(1_000);
+  f.bars.set([first, second, { ...third, at: 121_000, expiresAt: 181_000 }]);
+  assert.equal(f.latest().detail.textContent, 'example.com/chapter-three');
+});
+
+test('dismissal carries across open and reopened surfaces while the original batch remains restorable', async () => {
+  let saved = {};
+  const listeners = new Set();
+  const session = {
+    get: async () => saved,
+    set: async (values) => {
+      saved = { ...saved, ...values };
+      const changes = Object.fromEntries(
+        Object.entries(values).map(([key, newValue]) => [key, { newValue }]),
+      );
+      for (const listener of listeners) listener(changes);
+    },
+    onChanged: {
+      addListener: (fn) => listeners.add(fn),
+      removeListener: (fn) => listeners.delete(fn),
+    },
+  };
+  const organizer = fixture(100_000, session);
+  const popup = fixture(100_000, session);
+  organizer.bars.set([first]);
+  popup.bars.set([first]);
+  organizer.latest().dismiss.listeners.click();
+  assert.ok(!popup.latest());
+  popup.bars.dispose();
+  assert.equal(listeners.size, 1);
+
+  const reopened = fixture(110_000, session);
+  reopened.bars.set([first]);
+  await Promise.resolve();
+  assert.ok(!reopened.latest());
+  reopened.toggle().listeners.click();
+  reopened.earlier()[0].button.listeners.click();
+  assert.deepEqual(reopened.restores, ['five']);
+  organizer.bars.dispose();
+  reopened.bars.dispose();
+  assert.equal(listeners.size, 0);
 });

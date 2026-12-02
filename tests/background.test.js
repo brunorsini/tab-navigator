@@ -77,7 +77,7 @@ globalThis.chrome = {
   tabGroups: { query: async () => [] },
   commands: { getAll: async () => [], onCommand: event() },
   windows: { update: async () => {}, onFocusChanged: event(), WINDOW_ID_NONE: -1 },
-  permissions: { onRemoved: event() },
+  permissions: { onRemoved: event(), contains: async () => false },
   action: {
     setPopup: async () => {},
     openPopup: async () => {
@@ -114,9 +114,14 @@ test('messages from another extension cannot read snapshots or activate tabs', (
   }
   assert.equal(active, before);
 });
+test('opening a saved result requires the current bookmark grant', async () => {
+  const result = await send({ type: 'open-bookmark', bookmarkId: '42' });
+  assert.equal(result.ok, false);
+  assert.match(result.error, /Allow bookmark access/);
+});
 test('website content scripts cannot invoke privileged tab actions', () => {
   const before = active;
-  for (const type of ['activate', 'close-selected', 'settings', 'snapshot']) {
+  for (const type of ['activate', 'open-bookmark', 'close-selected', 'settings', 'snapshot']) {
     let responded = false;
     const handled = chrome.runtime.onMessage.listeners[0](
       { type, tabId: 2, tabIds: [1, 2], settings: { pageText: true } },

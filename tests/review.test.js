@@ -373,7 +373,7 @@ test('the organizer keeps duplicate review inside the chosen slice and exact add
   assert.equal(document.getElementById('heading').textContent, 'Alpha');
   assert.equal(document.getElementById('stat-one').textContent, '1');
   assert.equal(document.getElementById('stat-two').textContent, '1');
-  assert.equal(document.getElementById('stat-two-label').textContent, 'extra copy');
+  assert.equal(document.getElementById('stat-two-label').textContent, 'duplicated tab');
   await document.querySelector('button[data-tab="2"][data-choice="close"]').click();
   panel.refresh();
   assert.equal(document.getElementById('primary').textContent, 'Close all 2 copies');

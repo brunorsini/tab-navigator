@@ -85,7 +85,7 @@ export function createSearchDuplicates(
     button.setAttribute(
       'aria-label',
       extras
-        ? `Close ${extras} extra ${extras === 1 ? 'copy' : 'copies'} of ${group.title}, ${group.url}`
+        ? `Close ${extras} duplicated ${extras === 1 ? 'tab' : 'tabs'} for ${group.title}, ${group.url}`
         : `All ${group.count} copies of ${group.title} are in use`,
     );
     button.addEventListener('click', () => {
@@ -127,7 +127,7 @@ export function createSearchDuplicates(
       for (const id of group.closeIds) copies.set(id, { count: group.count, keeping: false });
     }
     closable = groups.reduce((n, group) => n + group.closeIds.length, 0);
-    closeAll.textContent = `Close all ${closable} ${closable === 1 ? 'extra' : 'extras'}`;
+    closeAll.textContent = `Close all ${closable} duplicated ${closable === 1 ? 'tab' : 'tabs'}`;
     // A single page already has its own Close button.
     closeAll.hidden = groups.length < 2 || !closable;
     closeAll.disabled = busy || !closable;

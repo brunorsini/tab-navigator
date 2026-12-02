@@ -89,7 +89,7 @@ try {
   const preview = page.locator('#preview');
   const backToAll = page.getByRole('button', { name: 'Back to all tabs', exact: true });
   const location = page.locator('#scope-location[aria-current="location"]');
-  const quickClose = page.getByRole('button', { name: 'Close 3 extra copies', exact: true });
+  const quickClose = page.getByRole('button', { name: 'Close 3 duplicated tabs', exact: true });
   async function captureScope(name, first, action) {
     await page.setViewportSize({ width: 1100, height: 525 });
     await page.mouse.move(0, 0);
@@ -129,7 +129,7 @@ try {
   assert.equal(await preview.locator('.page').count(), 5);
   assert.equal(
     await page.locator('#duplicate-summary').innerText(),
-    '3 extra copies across 2 repeated pages',
+    '3 duplicated tabs across 2 repeated pages',
   );
   assert.equal(await preview.locator('.page[data-duplicate] .copy-badge').count(), 2);
   await preview.scrollIntoViewIfNeeded();
@@ -282,7 +282,7 @@ try {
   assert.equal(oldAlbum.length, 2);
   assert.match(
     await page.locator('#duplicate-summary').innerText(),
-    /2 extra copies across 2 repeated pages/i,
+    /2 duplicated tabs across 2 repeated pages/i,
   );
   const soloCheck = preview.getByRole('checkbox', { name: new RegExp(soloTitle) });
   await soloCheck.uncheck();

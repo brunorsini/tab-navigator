@@ -25,7 +25,7 @@ Tab Navigator is a Manifest V3 extension written in JavaScript, HTML, and CSS. I
 
 ## Data flow
 
-The popup requests a snapshot from the service worker, which reads open tabs, groups, recency, and optional cached excerpts. Search ranking happens locally. A query can also request history candidates when History is enabled. New snapshots preserve the visible order until the query or filters change.
+The popup requests a snapshot from the service worker, which reads open tabs, groups, recency, and optional cached excerpts. Search ranking happens locally. History adds Chrome history candidates for the query. Enabling Bookmarks asks for bookmark permission and loads saved titles, URLs, and folder paths into popup memory for local matching. New snapshots preserve the visible order until the query or filters change.
 
 Mutating service-worker operations are serialized. Recent-tab previews keep a frozen list so activation cannot continually rearrange the cycling order. Session storage preserves that state when the service worker sleeps.
 

@@ -1,6 +1,10 @@
 import { displayUrl } from './search.js';
 import { UNDO_DURATION, undoExpiry } from './undo-time.js';
 
+const NOTICE_DURATION = 30_000;
+const noticeExpiry = (batch) => undoExpiry(batch) - UNDO_DURATION + NOTICE_DURATION;
+const DISMISSED = 'dismissedCloseNotices';
+
 function describe(batch) {
   const pages = batch.preview || [];
   const count = batch.count.toLocaleString();
@@ -37,17 +41,17 @@ export function createUndoBars(
     return node;
   };
   const latest = make('div', 'undo-latest');
+  const compact = make('div', 'undo-compact');
   const history = make('div', 'undo-history');
   history.id = container.id ? container.id + '-history' : 'undo-history';
   history.setAttribute('role', 'group');
-  history.setAttribute('aria-label', 'Earlier closes');
   const toggle = make('button', 'text-button undo-history-toggle');
   toggle.type = 'button';
   toggle.setAttribute('aria-controls', history.id);
   const status = make('span', 'sr-only');
   status.setAttribute('role', 'status');
   status.setAttribute('aria-atomic', 'true');
-  container.append(latest, history, status);
+  container.append(latest, compact, history, status);
 
   let batches = [],
     disabled = false,
@@ -56,6 +60,20 @@ export function createUndoBars(
     timer;
   let newest;
   const older = new Map();
+  const session = document.defaultView?.chrome?.storage?.session;
+  let dismissed = new Set();
+  const dismiss = make('button', 'undo-dismiss');
+  dismiss.type = 'button';
+  dismiss.textContent = '×';
+  dismiss.setAttribute('aria-label', 'Dismiss close notification');
+  dismiss.title = 'Dismiss notification. Restore stays available in Recently closed.';
+  dismiss.addEventListener('click', () => {
+    const ids = batches.filter((batch) => undoExpiry(batch) > now()).map((batch) => batch.id);
+    dismissed = new Set(ids);
+    expanded = false;
+    render();
+    session?.set({ [DISMISSED]: ids }).catch(() => {});
+  });
 
   function makeRow(id) {
     const element = make('div', 'undo-bar undo-action');
@@ -74,7 +92,7 @@ export function createUndoBars(
     element.append(progress, copy, button);
     return { id, element, copy, heading, detail, button, progress };
   }
-  function updateRow(row, batch, time) {
+  function updateRow(row, batch, time, expires, duration) {
     const { subject, detail, tooltip, quantity } = describe(batch);
     const heading = `Closed ${subject}`;
     row.heading.textContent = heading;
@@ -86,7 +104,6 @@ export function createUndoBars(
     row.button.title = tooltip || heading;
     // Keep the keyboard focus on Restore while its request is in flight.
     row.button.setAttribute('aria-disabled', String(disabled));
-    const expires = undoExpiry(batch);
     if (row.expires !== expires) {
       if (row.expires != null) {
         const renewed = row.progress.cloneNode();
@@ -94,8 +111,8 @@ export function createUndoBars(
         row.progress = renewed;
       }
       row.expires = expires;
-      row.progress.style.animationDuration = `${UNDO_DURATION}ms`;
-      row.progress.style.animationDelay = `${Math.min(0, expires - time - UNDO_DURATION)}ms`;
+      row.progress.style.animationDuration = `${duration}ms`;
+      row.progress.style.animationDelay = `${Math.min(0, expires - time - duration)}ms`;
     }
   }
 
@@ -107,35 +124,45 @@ export function createUndoBars(
       ? []
       : batches.filter((batch) => batch.count > 0 && undoExpiry(batch) > time);
     const last = live.at(-1);
+    const showNotice = last && !dismissed.has(last.id) && noticeExpiry(last) > time;
+    const notice = showNotice ? last : undefined;
     const active = document.activeElement;
     const hadFocus = active && container.contains(active);
-    if (live.length < 2) expanded = false;
-    if (newest?.id !== last?.id) {
+    const historyBatches = notice ? live.slice(0, -1) : live;
+    if (!historyBatches.length) expanded = false;
+    if (newest?.id !== notice?.id) {
       newest?.element.remove();
-      newest = last && makeRow(last.id);
+      newest = notice && makeRow(notice.id);
       if (newest) {
-        newest.element.append(toggle);
+        newest.element.append(toggle, dismiss);
         latest.append(newest.element);
       }
     }
     container.hidden = !last;
-    if (last) {
-      updateRow(newest, last, time);
+    compact.hidden = !last || Boolean(notice);
+    if (notice) {
+      updateRow(newest, notice, time, noticeExpiry(notice), NOTICE_DURATION);
       const announcement = [newest.heading.textContent, newest.detail.textContent]
         .filter(Boolean)
         .join('. ');
       if (status.textContent !== announcement) status.textContent = announcement;
-    } else status.textContent = '';
-    toggle.hidden = live.length < 2;
-    const earlierCount = live.length - 1;
-    if (!toggle.hidden) {
+    } else {
+      status.textContent = '';
+      if (last && !compact.contains(toggle)) compact.append(toggle);
+    }
+    toggle.hidden = !historyBatches.length;
+    if (!notice) {
+      toggle.textContent = 'Recently closed';
+    } else if (!toggle.hidden) {
+      const earlierCount = historyBatches.length;
       toggle.textContent = expanded
         ? 'Hide earlier'
         : `${earlierCount.toLocaleString()} earlier ${earlierCount === 1 ? 'close' : 'closes'}`;
     }
     toggle.setAttribute('aria-expanded', String(expanded));
+    history.setAttribute('aria-label', notice ? 'Earlier closes' : 'Recently closed tabs');
     history.hidden = !expanded;
-    const previous = expanded ? live.slice(0, -1) : [];
+    const previous = expanded ? historyBatches : [];
     const visibleIds = new Set(previous.map((batch) => batch.id));
     for (const [id, row] of older) {
       if (!visibleIds.has(id)) {
@@ -150,7 +177,7 @@ export function createUndoBars(
         older.set(batch.id, row);
         history.prepend(row.element);
       }
-      updateRow(row, batch, time);
+      updateRow(row, batch, time, undoExpiry(batch), UNDO_DURATION);
     }
     if (
       hadFocus &&
@@ -160,15 +187,38 @@ export function createUndoBars(
         container.hidden)
     ) {
       const target = container.hidden
-        ? document.querySelector('input[type="search"]')
+        ? (document.querySelector(
+            '#organize-views [aria-pressed="true"], input[type="search"]:not([hidden] *)',
+          ) ?? document.querySelector('.review-brand'))
         : !toggle.hidden
           ? toggle
           : newest.button;
       target?.focus({ preventScroll: true });
     }
-    if (live.length)
-      timer = schedule(render, Math.max(1, Math.min(...live.map(undoExpiry)) - time + 1));
+    if (live.length) {
+      const deadline = Math.min(notice ? noticeExpiry(notice) : Infinity, ...live.map(undoExpiry));
+      timer = schedule(render, deadline - time);
+    }
   }
+  // A dismissal applies to the same closes in the popup and both organizer views.
+  // Only opaque batch IDs live in session storage. The recovery journal keeps its own deadline.
+  const onDismissal = (changes) => {
+    if (!changes[DISMISSED]) return;
+    const ids = changes[DISMISSED].newValue || [];
+    if (newest && ids.includes(newest.id)) expanded = false;
+    dismissed = new Set(ids);
+    render();
+  };
+  session?.onChanged.addListener(onDismissal);
+  const initial = dismissed;
+  let disposed = false;
+  session
+    ?.get(DISMISSED)
+    .then((saved) => {
+      if (!disposed && dismissed === initial && saved[DISMISSED])
+        onDismissal({ [DISMISSED]: { newValue: saved[DISMISSED] } });
+    })
+    .catch(() => {});
   toggle.addEventListener('click', () => {
     expanded = !expanded;
     render();
@@ -190,7 +240,9 @@ export function createUndoBars(
       render();
     },
     dispose() {
+      disposed = true;
       cancel(timer);
+      session?.onChanged.removeListener(onDismissal);
     },
   };
 }

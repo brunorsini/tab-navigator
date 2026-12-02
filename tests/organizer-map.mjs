@@ -6,6 +6,7 @@ import { chromium } from 'playwright';
 import { expect } from 'playwright/test';
 import { checkOrganizerActions } from './organizer-actions.mjs';
 import { checkGoogleServices } from './organizer-google.mjs';
+import { checkBookmarkSearch, checkBookmarkSearchDenied } from './bookmark-search.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const output = join(root, 'test-results');
@@ -226,6 +227,7 @@ try {
       .toBe(seed.filter((tab) => tab.url === url).length);
   }
   await checkOrganizerActions(organizer, output);
+  await checkBookmarkSearch(context, worker, output);
   assert.deepEqual(errors, []);
 
   // Exercise Close without prior bookmark access, using the production manifest.
@@ -242,6 +244,10 @@ try {
   const hasBookmarkAccess = () =>
     unprivileged.evaluate(() => chrome.permissions.contains({ permissions: ['bookmarks'] }));
   assert.equal(await hasBookmarkAccess(), false);
+  await checkBookmarkSearchDenied(
+    context,
+    'chrome-extension://' + new URL(unprivileged.url()).host,
+  );
   await unprivileged
     .locator('#map-legend')
     .getByRole('button', { name: /^Reading/ })
