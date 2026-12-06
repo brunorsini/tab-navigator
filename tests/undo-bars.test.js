@@ -216,7 +216,7 @@ test('rerenders retain focus targets and clocks; reopening uses the remaining ti
   const toggle = f.toggle();
   assert.equal(heading.textContent, 'Closed 2 tabs');
   assert.equal(toggle.hidden, true);
-  f.advance(20_000);
+  f.advance(10_000);
   f.bars.set([legacy], { disabled: true });
   assert.equal(f.latest().button, button);
   assert.equal(f.latest().progress, progress);
@@ -236,12 +236,12 @@ test('rerenders retain focus targets and clocks; reopening uses the remaining ti
 });
 
 test('successful undo removes only its action; partial restores renew only their remaining tabs', () => {
-  const f = fixture(120_000);
-  f.bars.set([first, second]);
+  const f = fixture(110_000);
+  f.bars.set([first, { ...second, at: 110_000, expiresAt: 170_000 }]);
   f.bars.set([first]);
   const { button, progress } = f.latest();
   f.advance(5_000);
-  f.bars.set([{ ...first, count: 1, preview: [first.preview[1]], expiresAt: 185_000 }]);
+  f.bars.set([{ ...first, count: 1, preview: [first.preview[1]], expiresAt: 175_000 }]);
   assert.equal(f.latest().button, button);
   assert.equal(f.latest().heading.textContent, 'Closed Budget');
   assert.notEqual(f.latest().progress, progress);
@@ -259,22 +259,22 @@ test('leaving preview recreates only the remaining countdown', () => {
   f.advance(15_000);
   f.bars.set([first]);
   assert.equal(f.latest().progress.style.animationDelay, '-15000ms');
-  f.advance(15_001);
+  f.advance(3_000);
   assert.ok(!f.latest());
   assert.match(f.toggle().textContent, /Recently closed/i);
-  f.advance(30_000);
+  f.advance(42_000);
   assert.equal(f.container.hidden, true);
 });
 
-test('the banner lasts 30 seconds and its batch can still be restored for the full minute', () => {
+test('the banner lasts 18 seconds and its batch can still be restored for the full minute', () => {
   const f = fixture();
   f.bars.set([first]);
   const { progress, button } = f.latest();
-  assert.equal(progress.style.animationDuration, '30000ms');
+  assert.equal(progress.style.animationDuration, '18000ms');
   button.focus();
-  f.advance(29_999);
+  f.advance(17_999);
   assert.equal(f.latest().button, button);
-  f.advance(2);
+  f.advance(1);
   assert.ok(!f.latest());
   assert.equal(f.toggle().hidden, false);
   assert.match(f.toggle().textContent, /Recently closed/i);
@@ -283,10 +283,10 @@ test('the banner lasts 30 seconds and its batch can still be restored for the fu
   f.toggle().listeners.click();
   const [row] = f.earlier();
   assert.equal(row.button.textContent, 'Restore 5 tabs');
-  f.advance(29_998);
+  f.advance(41_999);
   row.button.listeners.click();
   assert.deepEqual(f.restores, ['five']);
-  f.advance(2);
+  f.advance(1);
   assert.equal(f.container.hidden, true);
   row.button.listeners.click();
   assert.deepEqual(f.restores, ['five']);

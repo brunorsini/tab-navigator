@@ -1,7 +1,7 @@
 import { displayUrl } from './search.js';
 import { UNDO_DURATION, undoExpiry } from './undo-time.js';
 
-const NOTICE_DURATION = 30_000;
+const NOTICE_DURATION = 18_000;
 const noticeExpiry = (batch) => undoExpiry(batch) - UNDO_DURATION + NOTICE_DURATION;
 const DISMISSED = 'dismissedCloseNotices';
 

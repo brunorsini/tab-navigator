@@ -16,7 +16,7 @@ The narrated tour opens on first install and is available in Settings. [Watch th
 - **Search tabs.** Type a title, address, or Chrome tab group. Turn on History to find pages you visited, or Bookmarks to find saved pages by title, address, or folder.
 - **Switch back.** Jump straight to the last tab or cycle through recent tabs. The order stays fixed while you choose.
 - **Work through a group.** Explore the tab map by topic, site, or time since last use. Open a slice to work on just those tabs. For example, you can bookmark old Google Search tabs while keeping Photos and Gmail open.
-- **Close duplicates.** See which tabs share an exact address. Close duplicated tabs in one click or choose which copy stays. The Restore banner collapses after 30 seconds. You can still reopen the batch from **Recently closed** for one minute after closing it.
+- **Close duplicates.** See which tabs share an exact address. Close duplicated tabs in one click or choose which copy stays. The Restore banner collapses after 18 seconds. You can still reopen the batch from **Recently closed** for one minute after closing it.
 - **Work with individual results.** Close, group, or bookmark checked tabs. Compatible versions of Chrome can also open two selected tabs in split view.
 
 ## Install

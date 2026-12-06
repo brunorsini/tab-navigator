@@ -5,7 +5,7 @@ The [live Tab Navigator listing](https://chromewebstore.google.com/detail/tab-na
 ## Listing
 
 - Name: **Tab Navigator**
-- Version: **1.10.10**
+- Version: **1.10.11**
 - Category suggestion: **Functionality & UI**
 - Language: **English**
 - Minimum Chrome version: **127**
@@ -54,7 +54,7 @@ Review these descriptions against the dashboard’s current data categories and 
 
 ## Test instructions for the reviewer
 
-No sign-in or test credentials are needed. In a regular Chrome window, open `https://example.com/` in two tabs and `https://example.org/` in a third. Open Tab Navigator from the toolbar. Search for “example” and switch to one of the results. Reopen Tab Navigator, choose **Organize tabs → Duplicates**, and close one duplicated tab of example.com. Dismiss the Restore banner with **×** or let it collapse after 30 seconds. Within one minute of closing the tab, open **Recently closed** and choose **Restore** to reopen it.
+No sign-in or test credentials are needed. In a regular Chrome window, open `https://example.com/` in two tabs and `https://example.org/` in a third. Open Tab Navigator from the toolbar. Search for “example” and switch to one of the results. Reopen Tab Navigator, choose **Organize tabs → Duplicates**, and close one duplicated tab of example.com. Dismiss the Restore banner with **×** or let it collapse after 18 seconds. Within one minute of closing the tab, open **Recently closed** and choose **Restore** to reopen it.
 
 To try the map, choose **Tab map → Site** and click a site name. Choose **Bookmark** to see the optional permission request and folder picker. Save a page to a named folder and close it. Reopen the popup, turn on **Bookmarks**, search for the folder name, and press Enter to reopen the saved page.
 

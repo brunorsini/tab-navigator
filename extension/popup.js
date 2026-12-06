@@ -27,7 +27,7 @@ if (mascot && motion) {
   }
 }
 
-const build = '1.10.10';
+const build = '1.10.11';
 await startPopup({
   document,
   location,
