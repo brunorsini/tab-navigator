@@ -7,6 +7,7 @@ import { expect } from 'playwright/test';
 import { checkOrganizerActions } from './organizer-actions.mjs';
 import { checkGoogleServices } from './organizer-google.mjs';
 import { checkBookmarkSearch, checkBookmarkSearchDenied } from './bookmark-search.mjs';
+import { checkBookmarkChooser } from './bookmark-chooser.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const output = join(root, 'test-results');
@@ -228,6 +229,7 @@ try {
   }
   await checkOrganizerActions(organizer, output);
   await checkBookmarkSearch(context, worker, output);
+  await checkBookmarkChooser(context, worker, output);
   assert.deepEqual(errors, []);
 
   // Exercise Close without prior bookmark access, using the production manifest.

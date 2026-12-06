@@ -2,7 +2,7 @@
 // BEFORE closing anything, so large batches and popup/worker exits remain undoable.
 import { closeReviews } from './close-review.js';
 import { checkTabInput } from './input-check.js';
-import { loadBookmarkDraft, saveBookmarkDraft } from './bookmark-draft.js';
+import { closeSessionKey, loadBookmarkDraft, saveBookmarkDraft } from './bookmark-draft.js';
 import { UNDO_DURATION, undoExpiry } from './undo-time.js';
 import { bookmarkFolders } from './organizer.js';
 export function bulkActions(api) {
@@ -99,7 +99,16 @@ export function bulkActions(api) {
   }
   async function performClose(
     ids,
-    { review, expectedUrls, keepers, approvedProtected, windowId, unpinnedScope, lifecycle },
+    {
+      review,
+      expectedUrls,
+      keepers,
+      approvedProtected,
+      windowId,
+      unpinnedScope,
+      lifecycle,
+      bookmarkCheck,
+    },
   ) {
     const live = await liveTabs(ids, Boolean(expectedUrls));
     const canCloseState = (tab) =>
@@ -173,11 +182,12 @@ export function bulkActions(api) {
           continue;
         }
         const approval = approvals.get(row.originalId);
-        if (review || keepers) {
+        if (review || keepers || bookmarkCheck) {
           const check = await checkTabInput(api, current);
           // Inline Close is explicit. Check accessible live pages for edits, without
           // requesting site access or waking discarded tabs to perform a scan.
-          const allowedUnchecked = keepers && (check.noSiteAccess || check.discarded);
+          const allowedUnchecked =
+            (keepers || bookmarkCheck) && (check.noSiteAccess || check.discarded);
           if (
             check.status !== 'clear' &&
             !allowedUnchecked &&
@@ -204,6 +214,10 @@ export function bulkActions(api) {
           (!expectedUrls || (!tab.pendingUrl && tab.windowId === row.windowId)) &&
           (!expectedUrls || canCloseState(tab)) &&
           (tab.pendingUrl || tab.url) === row.url;
+        if (bookmarkCheck && !(await bookmarkCheck(row.url))) {
+          row.status = 'not-closed';
+          continue;
+        }
         let latest = await api.tabs.get(row.originalId).catch(() => null);
         if (!validTarget(latest)) {
           row.status = 'not-closed';
@@ -230,7 +244,9 @@ export function bulkActions(api) {
     }
     batch.expiresAt = Date.now() + UNDO_DURATION;
     await save(batches);
-    return { count: closed, skipped: requested - closed, protected: rejected };
+    const result = { count: closed, skipped: requested - closed, protected: rejected };
+    if (bookmarkCheck && closed) result.batchId = batch.id;
+    return result;
   }
   async function undo(id) {
     const batches = await getJournal();
@@ -370,10 +386,21 @@ export function bulkActions(api) {
     }
     return { count, skipped, failed };
   }
-  async function bookmarkDraft(id) {
+  async function bookmarkDraft(id, options) {
     const draft = await loadBookmarkDraft(api, id);
     if (!draft) throw Error('This saved selection was not found.');
     if (draft.state === 'complete') return draft.result;
+    // Use the choices on the submitting page even when another chooser is open.
+    if (options && !draft.createdFolderId) {
+      draft.folderId = options.folderId;
+      draft.title = options.title;
+    }
+    const closeAfterSave = options?.closeAfterSave === true;
+    const sessionKey = closeSessionKey(id);
+    if (closeAfterSave && !(await api.storage.session.get(sessionKey))[sessionKey])
+      throw Error(
+        'These tabs came from an earlier session. Select them again to bookmark and close.',
+      );
     const available = await folders();
     if (!available.some((folder) => folder.id === (draft.createdFolderId || draft.folderId)))
       throw Error('Choose an available bookmark folder.');
@@ -387,30 +414,77 @@ export function bulkActions(api) {
       draft.createdFolderId = parentId;
       await saveBookmarkDraft(api, draft);
     }
-    const existing = new Set((await api.bookmarks.getChildren(parentId)).map((item) => item.url));
+    const existing = new Map(
+      (await api.bookmarks.getChildren(parentId)).map((item) => [item.url, item.id]),
+    );
+    const created = new Set();
+    const bookmarkCheck = async (url) => {
+      const [item] = await api.bookmarks.get(existing.get(url)).catch(() => []);
+      return item?.url === url && item.parentId === parentId;
+    };
     let count = 0,
       skipped = 0,
       failed = 0;
     const remaining = [];
-    for (const tab of draft.tabs) {
-      if (existing.has(tab.url)) {
-        skipped++;
-        continue;
-      }
+    const expectedUrls = new Map();
+    const byUrl = Map.groupBy(draft.tabs, (tab) => tab.url);
+    for (const [url, copies] of byUrl) {
       try {
-        await api.bookmarks.create({ parentId, title: tab.title || tab.url, url: tab.url });
-        existing.add(tab.url);
-        count++;
+        const alreadyBookmarked = existing.has(url);
+        if (!alreadyBookmarked) {
+          const bookmark = await api.bookmarks.create({
+            parentId,
+            title: copies[0].title || url,
+            url,
+          });
+          existing.set(url, bookmark.id);
+        }
+        if (closeAfterSave) {
+          if (!(await bookmarkCheck(url))) throw Error('Bookmark could not be verified.');
+          for (const tab of copies)
+            if (Number.isInteger(tab.tabId)) expectedUrls.set(tab.tabId, url);
+        }
+        if (!alreadyBookmarked) {
+          count++;
+          created.add(url);
+        }
+        skipped += alreadyBookmarked ? copies.length : copies.length - 1;
       } catch {
-        failed++;
-        remaining.push(tab);
+        failed += copies.length;
+        remaining.push(...copies);
       }
     }
     const result = { count, skipped, failed };
+    if (closeAfterSave) {
+      const lostBookmarks = new Set();
+      const closed = expectedUrls.size
+        ? await performClose([...expectedUrls.keys()], {
+            expectedUrls,
+            bookmarkCheck: async (url) => {
+              const verified = await bookmarkCheck(url);
+              if (!verified) lostBookmarks.add(url);
+              return verified;
+            },
+          })
+        : { count: 0 };
+      result.closed = closed.count;
+      result.kept = draft.tabs.length - failed - closed.count;
+      // A bookmark can move or disappear while Chrome is closing a long batch.
+      // Keep those addresses in the draft so the user can save them again.
+      for (const url of lostBookmarks) {
+        const copies = byUrl.get(url);
+        remaining.push(...copies);
+        result.failed += copies.length;
+        result.skipped -= created.has(url) ? copies.length - 1 : copies.length;
+        if (created.has(url)) result.count--;
+      }
+      if (closed.batchId) (draft.closeBatches ??= []).push(closed.batchId);
+    }
     draft.result = result;
-    draft.state = failed ? 'pending' : 'complete';
+    draft.state = result.failed ? 'pending' : 'complete';
     draft.tabs = remaining;
     await saveBookmarkDraft(api, draft);
+    if (!result.failed) await api.storage.session.remove(sessionKey);
     return result;
   }
   return {

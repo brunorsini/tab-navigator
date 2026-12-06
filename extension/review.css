@@ -697,6 +697,22 @@ input[type='checkbox'] {
   border-radius: 7px;
   width: 100%;
 }
+.bookmark-form .bookmark-close-choice {
+  flex-direction: row;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  color: var(--text);
+  font-size: 14px;
+  cursor: pointer;
+}
+.bookmark-close-choice input {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
 .optional {
   font-size: 10px;
 }
@@ -773,7 +789,7 @@ input[type='checkbox'] {
   color: var(--text);
   font-weight: 600;
 }
-.bookmark-counts > span {
+.bookmark-counts > [aria-hidden] {
   margin: 0 9px;
 }
 .bookmark-shell .bookmark-form {
@@ -793,6 +809,9 @@ input[type='checkbox'] {
   color: var(--muted);
   font-size: 11px;
   margin: 14px 0 22px;
+}
+.bookmark-shell #bookmark-undo {
+  margin-top: 16px;
 }
 .bookmark-shell .bookmark-selection {
   border-top: 1px solid var(--line);

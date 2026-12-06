@@ -31,6 +31,11 @@ Contributions are licensed under the project's MIT license.
 
 ## Before publishing
 
+For every release, add a version heading and at least one note at the top of
+[What’s new](extension/whats-new.html). Tell users what changed and where to find it. For a fix,
+describe the problem they used to see. Keep earlier versions below the new entry. The release
+check verifies that the first entry matches the manifest version and contains a note.
+
 Inspect `git diff --cached` and the complete staged file list. Never commit personal screenshots, browser data, local configuration, credentials, or absolute home-directory paths. Keep private email addresses out of commit metadata by configuring Git's author email appropriately.
 
 Scan both the staged export and the unpacked release with a secret scanner, and run `npm audit`. The included Gitleaks configuration extends the default rules and only exempts three literal Chrome keyboard combinations in the browser-test assertions. Review the source for personal examples; a credential scanner alone does not detect those. Verify the release checksum after upload. Store screenshots must show real current UI using synthetic browsing data.

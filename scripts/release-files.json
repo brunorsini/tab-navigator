@@ -68,5 +68,7 @@
   "ui.css",
   "vendor/README.md",
   "vendor/tldts-LICENSE",
-  "vendor/tldts.js"
+  "vendor/tldts.js",
+  "whats-new.html",
+  "whats-new.js"
 ]

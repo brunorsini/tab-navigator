@@ -4,6 +4,7 @@ import { saveLibrary } from './lib/organizer.js';
 import { bulkActions } from './lib/bulk.js';
 import { openSplitView } from './lib/split-view.js';
 import { isBookmarkPage } from './lib/search.js';
+import { updateBookmarkOptions } from './lib/bookmark-draft.js';
 import {
   CAPTURE_ORIGINS,
   normalizeExcludedSites,
@@ -446,7 +447,9 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
     'bookmark-folders': () => bulk.folders(),
     'bookmark-tabs': () =>
       serial(() => bulk.bookmark(message.tabIds, message.folderId, message.title)),
-    'bookmark-draft': () => serial(() => bulk.bookmarkDraft(message.id)),
+    'bookmark-draft-options': () =>
+      serial(() => updateBookmarkOptions(chrome, message.id, message.options)),
+    'bookmark-draft': () => serial(() => bulk.bookmarkDraft(message.id, message.options)),
     history: () => historySearch(message.query),
     'visit-tab': () =>
       serial(async () => {

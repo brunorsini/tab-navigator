@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en" data-theme="dark" data-palette-build="1.10.7">
+<html lang="en" data-theme="dark" data-palette-build="1.10.10">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Tab Navigator — Find your tab</title>
     <link rel="stylesheet" href="ui.css" />
-    <script type="module" src="popup.js?ui=1.10.7"></script>
+    <script type="module" src="popup.js?ui=1.10.10"></script>
     <link rel="stylesheet" href="controls.css" />
   </head>
   <body class="popup">
@@ -22,7 +22,16 @@
     </template>
     <main class="palette" aria-label="Tab Navigator">
       <header class="topbar">
-        <div class="wordmark">Tab Navigator</div>
+        <div class="wordmark">
+          Tab Navigator
+          <a
+            id="popup-version"
+            class="popup-version"
+            href="whats-new.html"
+            target="_blank"
+            rel="noopener"
+          ></a>
+        </div>
         <div class="topbar-right">
           <button class="icon-button" id="settings" aria-label="Open settings" title="Settings">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">

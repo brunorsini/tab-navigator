@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { displayUrl } from '../extension/lib/search.js';
+import { checkCollapsibleDomains } from './collapsible-domains.mjs';
 
 const root = resolve(import.meta.dirname, '..');
 const output = join(root, 'test-results');
@@ -38,6 +39,8 @@ try {
   let worker = context.serviceWorkers()[0] || (await context.waitForEvent('serviceworker'));
   const id = new URL(worker.url()).host;
   const base = `chrome-extension://${id}`;
+  await checkCollapsibleDomains(context, worker, base, output);
+  check('History groups fold independently and keyboard navigation skips their hidden results');
   const fixtures = [
     [
       'https://www.youtube.com/watch?v=relay-test',
@@ -123,6 +126,12 @@ try {
   assert.deepEqual(emptyHistory.data, []);
   check('Search opens with tabs only and never retrieves unrelated history for an empty query');
   assert.equal(await popup.title(), 'Tab Navigator — Find your tab');
+  const installedVersion = await popup.evaluate(() => chrome.runtime.getManifest().version);
+  const versionLink = popup.getByRole('link', {
+    name: `What's new in Tab Navigator ${installedVersion}`,
+  });
+  assert.equal(await versionLink.innerText(), `v${installedVersion}`);
+  assert.equal(await versionLink.getAttribute('href'), 'whats-new.html');
   await waitFor(
     async () => (await popup.locator('.favicon.loaded').count()) >= 4,
     'cached favicons loaded',
@@ -583,7 +592,7 @@ try {
     const current = results.querySelector('[data-origin]');
     const currentBox = current.getBoundingClientRect();
     const checkbox = current.querySelector('.pick-tab').getBoundingClientRect();
-    const arrow = current.querySelector('.origin-up').getBoundingClientRect();
+    const close = current.querySelector('.row-close').getBoundingClientRect();
     const shoulder = current.querySelector('.origin-contour path');
     const opposite = current.querySelector('.origin-contour use');
     const mirrored =
@@ -609,7 +618,7 @@ try {
       headings,
       mirrored,
       leadingInset: checkbox.left - currentBox.left,
-      trailingInset: currentBox.right - arrow.right,
+      trailingInset: currentBox.right - close.right,
       checkboxOpacity: palette.getComputedStyle(current.querySelector('.pick-tab')).opacity,
     };
   });
@@ -623,7 +632,7 @@ try {
   );
   assert(
     Math.abs(toolbarLayout.leadingInset - toolbarLayout.trailingInset) <= 1,
-    'the checkbox and up-arrow have the same inset from either end',
+    'the checkbox and close button have the same inset from either end',
   );
   for (const left of toolbarLayout.headings)
     assert(Math.abs(left - toolbarLayout.current[0]) <= 1, 'section labels align with checkboxes');

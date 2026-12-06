@@ -1,4 +1,5 @@
 export const draftKey = (id) => `bookmarkDraft:${id}`;
+export const closeSessionKey = (id) => `bookmarkCloseSession:${id}`;
 export async function createBookmarkDraft(api, tabs) {
   const id = crypto.randomUUID();
   const draft = {
@@ -18,6 +19,8 @@ export async function createBookmarkDraft(api, tabs) {
   if (!draft.tabs.length) throw Error('No bookmarkable tabs were selected.');
   draft.originalCount = draft.tabs.length;
   draft.originalUniqueCount = new Set(draft.tabs.map((tab) => tab.url)).size;
+  // Chrome only guarantees that tab IDs identify the same tab within this browser session.
+  await api.storage.session.set({ [closeSessionKey(id)]: true });
   await api.storage.local.set({ [draftKey(id)]: draft, latestBookmarkDraft: id });
   return draft;
 }
@@ -26,6 +29,22 @@ export async function loadBookmarkDraft(api, id) {
 }
 export async function saveBookmarkDraft(api, draft) {
   await api.storage.local.set({ [draftKey(draft.id)]: draft });
+}
+export function discardBookmarkDraft(api, id) {
+  return Promise.all([
+    api.storage.local.remove(draftKey(id)),
+    api.storage.session.remove(closeSessionKey(id)),
+  ]);
+}
+export async function updateBookmarkOptions(api, id, options) {
+  const draft = await loadBookmarkDraft(api, id);
+  if (!draft || draft.state !== 'pending') return;
+  if (!draft.createdFolderId) {
+    draft.folderId = options.folderId;
+    draft.title = options.title;
+  }
+  draft.closeAfterSave = options.closeAfterSave === true;
+  await saveBookmarkDraft(api, draft);
 }
 export async function pendingBookmarkDraft(api) {
   const { latestBookmarkDraft } = await api.storage.local.get('latestBookmarkDraft');

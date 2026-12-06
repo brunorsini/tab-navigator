@@ -56,6 +56,15 @@ export async function checkRelease() {
   assert.equal(manifest.version, pkg.version);
   assert.equal(lock.version, pkg.version);
   assert.equal(lock.packages[''].version, pkg.version);
+  const notes = await readFile(join(extension, 'whats-new.html'), 'utf8');
+  const latestNotes = notes.match(/<section>\s*<h2>Version ([\d.]+)<\/h2>([\s\S]*?)<\/section>/);
+  assert.equal(latestNotes?.[1], manifest.version, 'Add the new version at the top of What’s new.');
+  assert(
+    Array.from(latestNotes[2].matchAll(/<li>([\s\S]*?)<\/li>/g)).some(([, note]) =>
+      note.replace(/<[^>]+>/g, '').trim(),
+    ),
+    'Describe at least one change for users in What’s new.',
+  );
   assert.equal(manifest.manifest_version, 3);
   assert.equal(manifest.incognito, 'not_allowed');
   assert(

@@ -1,33 +1,88 @@
 import { request, applyTheme } from './lib/client.js';
-import { draftKey, loadBookmarkDraft, saveBookmarkDraft } from './lib/bookmark-draft.js';
+import { closeSessionKey, discardBookmarkDraft, loadBookmarkDraft } from './lib/bookmark-draft.js';
+import { createUndoBars } from './lib/undo-bars.js';
 const $ = (id) => document.getElementById(id),
   id = new URLSearchParams(location.search).get('draft');
 let draft,
   busy = false,
   allowed = false,
+  sameSession = false,
   limit = 30,
   saving = Promise.resolve(),
   ready = false;
+const undo = createUndoBars($('bookmark-undo'), { restore });
+const quantity = (n, noun) => `${n.toLocaleString()} ${noun}${n === 1 ? '' : 's'}`;
 const message = (text, error = false) => {
   $('bookmark-notice').textContent = text;
   $('bookmark-notice').hidden = !text;
   $('bookmark-notice').classList.toggle('error', error);
 };
+function formOptions() {
+  return {
+    folderId: draft.folderId,
+    title: draft.title,
+    closeAfterSave: $('bookmark-close').checked,
+  };
+}
 function remember() {
-  const snapshot = structuredClone(draft);
-  saving = saving.catch(() => {}).then(() => saveBookmarkDraft(chrome, snapshot));
+  const options = formOptions();
+  saving = saving.catch(() => {}).then(() => request('bookmark-draft-options', { id, options }));
   saving.catch((error) => message(`Could not keep your selection: ${error.message}`, true));
   return saving;
+}
+function showResult(result) {
+  const parts = [`${quantity(result.count, 'bookmark')} saved.`];
+  if (result.skipped)
+    parts.push(
+      `${result.skipped.toLocaleString()} repeated ${result.skipped === 1 ? 'address' : 'addresses'} skipped.`,
+    );
+  if (result.failed)
+    parts.push(
+      `${quantity(result.failed, 'tab')} still need${result.failed === 1 ? 's' : ''} a bookmark. Try saving again.`,
+    );
+  if (result.closed !== undefined) {
+    parts.push(`${quantity(result.closed, 'tab')} closed.`);
+    if (result.kept) parts.push(`Skipped closing ${quantity(result.kept, 'tab')}.`);
+  } else parts.push('Your tabs stayed open.');
+  message(parts.join(' '), Boolean(result.failed));
+}
+async function refreshUndo() {
+  if (!draft?.closeBatches?.length) return;
+  const { undo: batches } = await request('snapshot');
+  undo.set(
+    batches.filter((batch) => draft.closeBatches.includes(batch.id)),
+    { disabled: busy },
+  );
+}
+async function restore(batchId) {
+  if (busy) return;
+  busy = true;
+  sync();
+  try {
+    const result = await request('undo-close', { id: batchId, activate: false });
+    message(
+      `${quantity(result.count, 'tab')} restored.${result.failed ? ' Some tabs could not be restored. Try Restore again.' : ''}`,
+      Boolean(result.failed),
+    );
+  } catch (error) {
+    message(error.message, true);
+  } finally {
+    busy = false;
+    sync();
+    await refreshUndo().catch((error) => message(error.message, true));
+  }
 }
 function sync() {
   if (!draft) return;
   const complete = draft.state === 'complete';
-  $('selected-count').textContent = (
-    complete ? draft.originalCount : draft.tabs.length
-  ).toLocaleString();
-  $('unique-count').textContent = (
-    complete ? draft.originalUniqueCount : new Set(draft.tabs.map((tab) => tab.url)).size
-  ).toLocaleString();
+  const count = complete ? draft.originalCount : draft.tabs.length;
+  const unique = complete
+    ? draft.originalUniqueCount
+    : new Set(draft.tabs.map((tab) => tab.url)).size;
+  $('selected-count').textContent = count.toLocaleString();
+  $('selected-label').textContent = count === 1 ? 'tab selected' : 'tabs selected';
+  $('unique-count').textContent = unique.toLocaleString();
+  $('unique-label').textContent = unique === 1 ? 'unique bookmark' : 'unique bookmarks';
   $('permission-card').hidden = allowed || complete;
   $('folder-card').hidden = !allowed || complete;
   $('save-bookmarks').disabled =
@@ -36,8 +91,16 @@ function sync() {
     ? 'Saving…'
     : complete
       ? 'Saved'
-      : `Save ${new Set(draft.tabs.map((tab) => tab.url)).size} bookmarks`;
-  $('bookmark-summary').textContent = 'Your tabs stay open.';
+      : $('bookmark-close').checked
+        ? `Bookmark and close ${quantity(count, 'tab')}`
+        : `Save ${quantity(unique, 'bookmark')}`;
+  $('bookmark-summary').hidden = complete;
+  $('bookmark-summary').textContent = !sameSession
+    ? 'You can still save these pages. To close tabs from an earlier session, select them again.'
+    : $('bookmark-close').checked
+      ? 'Tabs close after their bookmarks are saved. Pinned, active and playing tabs stay open.'
+      : 'Your tabs stay open.';
+  $('bookmark-close').disabled = busy || !sameSession;
   $('bookmark-heading').textContent = complete
     ? 'Saved to Chrome bookmarks'
     : 'Save to Chrome bookmarks';
@@ -89,6 +152,7 @@ async function loadFolders() {
       draft.folderId = folders[0]?.id || '';
     $('bookmark-destination').value = draft.createdFolderId || draft.folderId;
     $('bookmark-name').value = draft.title || '';
+    $('bookmark-close').checked = sameSession && draft.closeAfterSave === true;
     await remember();
   }
   sync();
@@ -115,6 +179,10 @@ $('bookmark-name').addEventListener('input', () => {
   draft.title = $('bookmark-name').value;
   remember();
 });
+$('bookmark-close').addEventListener('change', () => {
+  remember();
+  sync();
+});
 $('bookmark-more').addEventListener('click', () => {
   limit += 30;
   sync();
@@ -125,22 +193,21 @@ $('save-bookmarks').addEventListener('click', async () => {
   sync();
   try {
     await saving;
-    const result = await request('bookmark-draft', { id });
+    const result = await request('bookmark-draft', { id, options: formOptions() });
     draft = await loadBookmarkDraft(chrome, id);
-    message(
-      `${result.count} bookmarks saved.${result.skipped ? ` ${result.skipped} duplicate addresses skipped.` : ''}${result.failed ? ` ${result.failed} could not be saved; those remain selected for retry.` : ' Your tabs stayed open.'}`,
-    );
+    showResult(result);
   } catch (error) {
     message(error.message, true);
   } finally {
     busy = false;
     sync();
+    await refreshUndo().catch((error) => message(error.message, true));
   }
 });
 async function cancel() {
   if (busy) return;
   await saving.catch(() => {});
-  await chrome.storage.local.remove(draftKey(id));
+  await discardBookmarkDraft(chrome, id);
   window.close();
 }
 $('discard-draft').addEventListener('click', () =>
@@ -161,7 +228,11 @@ try {
     throw Error(
       'This saved selection was not found. Select tabs in search and choose Add to bookmark folder.',
     );
-  const snapshot = await request('snapshot');
+  const [snapshot, session] = await Promise.all([
+    request('snapshot'),
+    chrome.storage.session.get(closeSessionKey(id)),
+  ]);
+  sameSession = Boolean(session[closeSessionKey(id)]);
   applyTheme(snapshot.settings.theme);
   ready = Boolean(snapshot.closeReviewVersion);
   if (!ready)
@@ -170,6 +241,12 @@ try {
       true,
     );
   await loadFolders();
+  if (draft.result) showResult(draft.result);
+  await refreshUndo();
+  chrome.storage.local.onChanged.addListener((changes) => {
+    if (changes.closedBatches && !busy)
+      refreshUndo().catch((error) => message(error.message, true));
+  });
 } catch (error) {
   message(error.message, true);
 }

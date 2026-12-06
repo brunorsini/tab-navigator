@@ -26,8 +26,15 @@
       <h1 id="bookmark-heading">Save to Chrome bookmarks</h1>
       <p id="bookmark-intro">Choose a Chrome bookmark folder for these pages.</p>
       <p class="bookmark-counts">
-        <strong id="selected-count">—</strong> tabs selected <span aria-hidden="true">→</span>
-        <strong id="unique-count">—</strong> unique bookmarks
+        <span
+          ><strong id="selected-count">—</strong>
+          <span id="selected-label">tabs selected</span></span
+        >
+        <span aria-hidden="true">→</span>
+        <span
+          ><strong id="unique-count">—</strong>
+          <span id="unique-label">unique bookmarks</span></span
+        >
       </p>
       <div id="bookmark-notice" class="review-notice" role="status" hidden></div>
       <section id="permission-card" class="bookmark-form duplicate-card" hidden>
@@ -44,12 +51,17 @@
             placeholder="For example, Research"
         /></label>
         <p>Repeated addresses are saved once. Bookmarks already in this folder are skipped.</p>
+        <label class="bookmark-close-choice"
+          ><input type="checkbox" id="bookmark-close" aria-describedby="bookmark-summary" />Bookmark
+          and close</label
+        >
       </section>
       <div class="bookmark-actions">
         <button id="discard-draft" class="subtle-button">Cancel</button
         ><button id="save-bookmarks" class="primary-button" disabled>Save bookmarks</button>
       </div>
       <p id="bookmark-summary" class="bookmark-footnote">Your tabs will stay open.</p>
+      <div id="bookmark-undo" hidden></div>
       <details id="bookmark-preview" class="bookmark-selection">
         <summary id="bookmark-selection-title">Selected pages</summary>
         <div id="bookmark-list" class="bookmark-list"></div>

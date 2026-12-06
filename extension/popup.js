@@ -27,13 +27,14 @@ if (mascot && motion) {
   }
 }
 
-const build = '1.10.7';
+const build = '1.10.10';
 await startPopup({
   document,
   location,
   build,
   requiredIds: [
     'origin-contour',
+    'popup-version',
     'search',
     'results',
     'settings',

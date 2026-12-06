@@ -21,7 +21,9 @@ The narrated tour opens on first install and is available in Settings. [Watch th
 
 ## Install
 
-To install the GitHub release in Chrome 127 or later, follow these steps.
+Install Tab Navigator from the [Chrome Web Store](https://chromewebstore.google.com/detail/tab-navigator/mnpjjfgmfjepgacgplefcjpanofdnmef). Chrome installs approved updates automatically. Click the version number in the popup or read [what’s new online](https://brunorsini.github.io/tab-navigator/extension/whats-new.html).
+
+To load a GitHub release manually in Chrome 127 or later, follow these steps.
 
 1. Download the extension ZIP (`tab-navigator-<version>.zip`) from [Releases](https://github.com/brunorsini/tab-navigator/releases/latest) and extract it into a permanent folder.
 2. Open `chrome://extensions` and enable **Developer mode**.

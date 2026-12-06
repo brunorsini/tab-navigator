@@ -1182,17 +1182,45 @@ mark {
 }
 .domain-heading {
   height: var(--result-heading-height, 26px);
-  display: flex;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+.section-toggle {
+  display: grid;
+  grid-template-columns: 6px minmax(0, 1fr) auto;
+  gap: 7px;
   align-items: center;
-  justify-content: space-between;
+  width: 100%;
+  height: 100%;
   padding: 0 13px;
-  padding-inline-start: var(--heading-inset);
+  padding-inline-start: calc(var(--heading-inset) - 13px);
   color: var(--muted);
+  text-align: start;
   font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.2px;
-  border-top: 1px solid var(--line);
-  background: var(--bg);
+}
+.section-toggle:is(:hover, :focus-visible) {
+  background: var(--hover);
+  color: var(--text);
+}
+.section-toggle:focus-visible {
+  outline-offset: -2px;
+}
+.section-chevron {
+  width: 6px;
+  height: 6px;
+  border: solid var(--accent-text);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+.section-toggle[aria-expanded='true'] .section-chevron {
+  transform: rotate(135deg);
+}
+.section-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .domain-count {
   font-weight: 400;
@@ -1238,6 +1266,18 @@ mark {
 .popup .wordmark {
   font-size: 18px;
   letter-spacing: -0.6px;
+  gap: 7px;
+}
+.popup-version {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0;
+  white-space: nowrap;
+  text-underline-offset: 2px;
+}
+.popup-version:is(:hover, :focus-visible) {
+  color: var(--accent-text);
 }
 .popup .topbar-right {
   gap: 10px;
@@ -1460,16 +1500,6 @@ html:is([data-theme='light'], [data-theme='chartroom']) {
   font-weight: 600;
   letter-spacing: -0.15px;
 }
-.origin-up {
-  display: none;
-  color: var(--muted);
-  line-height: 17px;
-}
-.origin-ledge:has(+ .destination-heading + [aria-selected='true'])
-  [data-origin]:not(:hover, :focus-within)
-  .origin-up {
-  display: block;
-}
 .destination-heading {
   padding-inline: var(--heading-inset);
   display: flex;
@@ -1493,16 +1523,6 @@ html:is([data-theme='light'], [data-theme='chartroom']) {
 }
 .has-origin .result:not([aria-selected='true']) .enter-key {
   display: none;
-}
-/* Reserve the Stay here key hint's width so the tab edge and close target
-   stay put when the keyboard highlight moves. */
-.has-origin .result[data-origin] .row-actions {
-  width: auto;
-  justify-items: end;
-}
-.has-origin .result[data-origin]:not([aria-selected='true']) .enter-key {
-  display: inline-flex;
-  visibility: hidden;
 }
 .has-origin .return-glyph {
   border: 1px solid var(--control-line);
@@ -1534,6 +1554,7 @@ html:is([data-theme='light'], [data-theme='chartroom']) {
   opacity: 0;
   pointer-events: none;
 }
+.result[data-origin] .row-close,
 .result:hover .row-close,
 .result:focus-within .row-close {
   opacity: 1;
@@ -1587,6 +1608,11 @@ html:is([data-theme='light'], [data-theme='chartroom']) {
   }
   .bulk-bar .short-action {
     display: inline;
+  }
+}
+@media (max-width: 360px) {
+  .key-hints > span:last-child {
+    display: none;
   }
 }
 .bulk-bar button[aria-disabled='true'] {

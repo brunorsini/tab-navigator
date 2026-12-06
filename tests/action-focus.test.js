@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 const source = await readFile(new URL('../extension/palette.js', import.meta.url), 'utf8');
 const follow = source.slice(
   source.indexOf('function pendingActionTarget('),
-  source.indexOf('function renderRows('),
+  source.indexOf('function toggleSection('),
 );
 function fixture({
   currentId = 2,
@@ -17,6 +17,7 @@ function fixture({
 } = {}) {
   const notice = {},
     requests = [];
+  const items = results.map((tabId) => ({ tabId, kind: 'tab' }));
   const state = vm.createContext({
     data: {
       currentId,
@@ -27,7 +28,8 @@ function fixture({
         at: Date.now() - (old ? 61_000 : 0),
       },
     },
-    results: results.map((tabId) => ({ tabId, kind: 'tab' })),
+    results: items,
+    layout: { items },
     selected: 0,
     preview: null,
     followedTabId: undefined,
@@ -67,6 +69,13 @@ test('Close keeps the highlight and viewport at the removal, including older unt
     assert.equal(f.notice.hidden, true);
     assert.equal(f.requests.length, 1);
   }
+});
+test('restoring a tab in a collapsed section does not move the visible highlight', () => {
+  const f = fixture();
+  f.state.layout.items = f.state.results.slice(0, 2);
+  assert.equal(f.apply(), false);
+  assert.equal(f.state.selected, 0);
+  assert.equal(f.notice.hidden, true);
 });
 test('Close can report a filtered-out active tab without requesting a scroll', () => {
   const f = fixture({ action: 'close', results: [1, 3] });

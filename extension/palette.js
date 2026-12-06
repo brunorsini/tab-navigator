@@ -16,9 +16,12 @@ import { createSearchDuplicates } from './lib/search-duplicates.js';
 import { createTabVisuals } from './lib/tab-visuals.js';
 import { getTabThumbnail } from './lib/tab-thumbnail-store.js';
 import { request, applyTheme, shortcutLabel, cycleShortcutHint } from './lib/client.js';
-import { createBookmarkDraft, pendingBookmarkDraft } from './lib/bookmark-draft.js';
+import {
+  createBookmarkDraft,
+  discardBookmarkDraft,
+  pendingBookmarkDraft,
+} from './lib/bookmark-draft.js';
 import { palettePort } from './lib/palette-port.js';
-import { draftKey } from './lib/bookmark-draft.js';
 import {
   HEADING_HEIGHT,
   groupResults,
@@ -28,6 +31,11 @@ import {
   visibleRange,
 } from './lib/result-view.js';
 const $ = (id) => document.getElementById(id);
+const version = chrome.runtime.getManifest().version;
+const versionLink = $('popup-version');
+versionLink.textContent = `v${version}`;
+versionLink.title = `What's new in Tab Navigator ${version}`;
+versionLink.setAttribute('aria-label', versionLink.title);
 const input = $('search');
 const tabVisuals = createTabVisuals(siteIcon, getTabThumbnail);
 $('results').style.setProperty('--result-heading-height', `${HEADING_HEIGHT}px`);
@@ -51,6 +59,7 @@ let groupByDomain = true,
   orderHeld = false,
   refreshVersion = 0,
   layout = resultLayout([]);
+const collapsedSections = new Set();
 let windowScopeVersion = 0;
 let appliedFocusToken, followedTabId;
 const node = (tag, className, text) => {
@@ -262,7 +271,7 @@ $('organize-tabs').addEventListener('click', async (event) => {
 function render(reset = true) {
   if (!data) return;
   const query = preview ? '' : input.value;
-  const previous = results[selected]?.id;
+  const previous = layout.items[selected]?.id;
   const scopedTabs = tabs.filter(
     (tab) => !data.settings.currentWindow || tab.windowId === data.windowId,
   );
@@ -299,16 +308,21 @@ function render(reset = true) {
     if (restored && !query.trim()) {
       results = [restored, ...results.filter((item) => item.id !== restored.id)];
     }
-    if (reset || !previous) {
-      // Enter on a fresh Recent tabs list still switches to the previous tab.
-      selected = !query.trim() && results.length > 1 && results[0].tabId === data.currentId ? 1 : 0;
-    } else {
-      selected = selectedAfterUpdate(results, previous, selected);
-    }
     orderHeld = true;
   }
+  layout = resultLayout(results, {
+    recent: !preview && !query.trim(),
+    currentId: data.currentId,
+    collapsed: collapsedSections,
+  });
+  if (!preview) {
+    // Enter on a fresh Recent tabs list still switches to the previous tab.
+    selected =
+      reset || !previous
+        ? Number(layout.hasOrigin && layout.rows.length > 1)
+        : selectedAfterUpdate(layout.items, previous, selected);
+  }
   const follow = followActionFocus();
-  layout = resultLayout(results, { recent: !preview && !query.trim(), currentId: data.currentId });
   $('results').classList.toggle('has-origin', layout.hasOrigin);
   $('results').classList.toggle('has-previews', data.settings.tabPreviews);
   $('result-label').parentElement.hidden = layout.hasOrigin;
@@ -394,7 +408,7 @@ function followActionFocus() {
     if (pendingActionTarget()) {
       followedTabId = target.tabId;
       if (target.action === 'restore') {
-        const index = results.findIndex(
+        const index = layout.items.findIndex(
           (item) => item.kind === 'tab' && item.tabId === target.tabId,
         );
         if (index !== -1) {
@@ -415,12 +429,24 @@ function followActionFocus() {
   $('current-tab-notice').hidden = !outside;
   return scroll;
 }
+function toggleSection(entry, pointer) {
+  const previous = layout.items[selected]?.id;
+  if (entry.expanded) collapsedSections.add(entry.key);
+  else collapsedSections.delete(entry.key);
+  layout = resultLayout(results, { collapsed: collapsedSections });
+  selected = selectedAfterUpdate(layout.items, previous, entry.firstRow);
+  if (pointer) input.focus({ preventScroll: true });
+  renderRows(true);
+  setSelected(selected, false);
+}
 function renderRows(force = false) {
   const list = $('results');
   const { start, end } = visibleRange(layout, list.scrollTop, list.clientHeight || 350);
   const range = `${start}:${end}`;
   if (!force && range === renderedStart) return;
   renderedStart = range;
+  const focusedSection = document.activeElement?.dataset.sectionKey;
+  let replacementFocus;
   const fragment = document.createDocumentFragment();
   const before = node('div');
   before.style.height = `${layout.entries[start]?.top || 0}px`;
@@ -436,15 +462,25 @@ function renderRows(force = false) {
     if (entry.type === 'heading') {
       const heading = node('div', 'domain-heading');
       heading.setAttribute('role', 'presentation');
-      heading.append(
-        node('span', '', entry.label),
+      const toggle = node('button', 'section-toggle');
+      toggle.type = 'button';
+      toggle.dataset.sectionKey = entry.key;
+      toggle.setAttribute('aria-expanded', String(entry.expanded));
+      const chevron = node('span', 'section-chevron');
+      chevron.setAttribute('aria-hidden', 'true');
+      toggle.append(
+        chevron,
+        node('span', 'section-label', entry.label),
         node('span', 'domain-count', entry.count.toLocaleString()),
       );
+      toggle.addEventListener('click', (event) => toggleSection(entry, event.detail > 0));
+      if (entry.key === focusedSection) replacementFocus = toggle;
+      heading.append(toggle);
       fragment.append(heading);
       return;
     }
     const index = entry.index,
-      item = results[index],
+      item = layout.items[index],
       query = preview ? '' : input.value;
     const row = node('div', 'result');
     row.dataset.kind = item.kind;
@@ -458,7 +494,7 @@ function renderRows(force = false) {
     if (isCurrent) row.setAttribute('aria-current', 'page');
     row.setAttribute('aria-selected', String(index === selected));
     row.setAttribute('aria-posinset', index + 1);
-    row.setAttribute('aria-setsize', results.length);
+    row.setAttribute('aria-setsize', layout.items.length);
     const icon = tabVisuals.icon(item, !isOrigin && data.settings.tabPreviews),
       copy = node('div', 'result-copy');
     const title = node('div', 'result-title');
@@ -535,21 +571,12 @@ function renderRows(force = false) {
       details.append(cue);
     }
     const rowActions = node('div', 'row-actions');
-    const enter = node('span', 'enter-key');
-    if (layout.hasOrigin)
-      enter.append(
-        node(
-          'span',
-          'enter-verb',
-          isCurrent ? 'Stay here' : item.kind === 'tab' ? 'Switch' : 'Open',
-        ),
-      );
-    enter.append(node('span', 'return-glyph', '↵'));
-    rowActions.append(enter);
-    if (isOrigin) {
-      const arrow = node('kbd', 'origin-up', '↑');
-      arrow.title = 'Press the up arrow to select your current tab';
-      rowActions.append(arrow);
+    if (!isOrigin) {
+      const enter = node('span', 'enter-key');
+      if (layout.hasOrigin)
+        enter.append(node('span', 'enter-verb', item.kind === 'tab' ? 'Switch' : 'Open'));
+      enter.append(node('span', 'return-glyph', '↵'));
+      rowActions.append(enter);
     }
     if (!preview && item.kind === 'tab') {
       const close = node('button', 'icon-button row-close', '×');
@@ -597,6 +624,7 @@ function renderRows(force = false) {
   after.setAttribute('aria-hidden', 'true');
   fragment.append(after);
   list.replaceChildren(fragment);
+  if (focusedSection) (replacementFocus ?? input).focus({ preventScroll: true });
   tabVisuals.afterRender();
 }
 function syncCheckbox(check, item) {
@@ -607,11 +635,13 @@ function syncCheckbox(check, item) {
   check.disabled = busy;
 }
 function setSelected(index, scroll = true) {
-  if (!results.length) {
+  const items = layout.items;
+  $('enter-label').parentElement.hidden = !items.length;
+  if (!items.length) {
     input.removeAttribute('aria-activedescendant');
     return;
   }
-  selected = (index + results.length) % results.length;
+  selected = (index + items.length) % items.length;
   if (scroll) {
     selectionMoved = true;
     const list = $('results');
@@ -624,7 +654,7 @@ function setSelected(index, scroll = true) {
   for (const row of $('results').querySelectorAll('[data-index]'))
     row.setAttribute('aria-selected', String(Number(row.dataset.index) === selected));
   input.setAttribute('aria-activedescendant', `result-${selected}`);
-  const target = results[selected];
+  const target = items[selected];
   $('enter-label').textContent =
     target.kind !== 'tab'
       ? 'open page'
@@ -669,7 +699,7 @@ function syncSelection() {
   $('split-hint').textContent = reason;
   $('split-hint').hidden = !picked.size || !reason;
   for (const check of $('results').querySelectorAll('.pick-tab')) {
-    const item = results[Number(check.parentElement.dataset.index)];
+    const item = layout.items[Number(check.parentElement.dataset.index)];
     if (item?.kind === 'tab') syncCheckbox(check, item);
   }
 }
@@ -718,7 +748,7 @@ async function closeSingleTab(tabId) {
   if (busy || action) return;
   // If this row disappears, selectedAfterUpdate keeps the same slot or the
   // previous row at the end. A replacement active tab may be far offscreen.
-  const index = results.findIndex((item) => item.tabId === tabId);
+  const index = layout.items.findIndex((item) => item.tabId === tabId);
   if (index === -1) return;
   setSelected(index, false);
   input.focus({ preventScroll: true });
@@ -858,7 +888,7 @@ pendingBookmarkDraft(chrome)
 $('bookmark-dismiss').addEventListener('click', async () => {
   if (!pendingBookmark) return;
   try {
-    await chrome.storage.local.remove(draftKey(pendingBookmark.id));
+    await discardBookmarkDraft(chrome, pendingBookmark.id);
     pendingBookmark = null;
     $('bookmark-resume-bar').hidden = true;
     input.focus();
@@ -917,7 +947,7 @@ async function restoreBatch(id) {
   }
 }
 async function open(index) {
-  const item = results[index];
+  const item = layout.items[index];
   if (!item || opening || busy) return;
   opening = true;
   try {
@@ -979,6 +1009,7 @@ async function refresh() {
   }
 }
 input.addEventListener('input', () => {
+  collapsedSections.clear();
   picked.clear();
   releaseOrder();
   searchVersion++;
@@ -1001,7 +1032,7 @@ input.addEventListener('keydown', (event) => {
   ) {
     event.preventDefault();
     if (event.repeat || busy) return;
-    const item = results[selected];
+    const item = layout.items[selected];
     if (item?.kind === 'tab') togglePicked(item.tabId);
     else if (item)
       notice(
@@ -1041,7 +1072,7 @@ document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       event.preventDefault();
       finishPreview(false);
-    } else if (event.key === 'Enter') {
+    } else if (event.key === 'Enter' && event.target !== versionLink) {
       event.preventDefault();
       finishPreview(true);
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {

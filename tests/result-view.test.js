@@ -157,6 +157,32 @@ test('headings have separate offsets and virtual scrolling reaches every result'
   console.log(`Rank, group and lay out 2,500 matches: ${(performance.now() - start).toFixed(1)}ms`);
 });
 
+test('delayed results join a folded domain and leave the next domain in the same place', () => {
+  const items = [
+    tab(1, 'First video', 'https://youtube.com/watch?v=1'),
+    tab(2, 'YouTube field notes', 'https://journal.example/article'),
+  ];
+  const grouped = (items) => groupResults(rank(items, 'youtube'), 'youtube', true);
+  const previous = grouped(items);
+  const incoming = grouped([...items, tab(3, 'New video', 'https://youtube.com/watch?v=3')]);
+  const merged = stabilizeResults(previous, incoming, true);
+  const options = { collapsed: new Set(['domain:youtube.com']) };
+  const before = resultLayout(previous, options);
+  const after = resultLayout(merged, options);
+  assert.deepEqual(after.rows, before.rows);
+  assert.deepEqual(ids(after.items), [2]);
+  assert.deepEqual(
+    after.entries
+      .filter((entry) => entry.type === 'heading')
+      .map((entry) => [entry.label, entry.count]),
+    [
+      ['youtube.com', 2],
+      ['journal.example', 1],
+    ],
+  );
+  assert.deepEqual(ids(resultLayout(merged).items), [1, 3, 2]);
+});
+
 test('the opening view separates the current page without adding a keyboard stop', () => {
   const items = [
     tab(1, 'Here', 'https://here.example'),

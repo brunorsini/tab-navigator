@@ -1,16 +1,16 @@
 # Chrome Web Store listing and submission
 
-Store copy, permission explanations, and reviewer instructions for Tab Navigator.
+The [live Tab Navigator listing](https://chromewebstore.google.com/detail/tab-navigator/mnpjjfgmfjepgacgplefcjpanofdnmef) is the destination for every update. Its permanent item ID is `mnpjjfgmfjepgacgplefcjpanofdnmef`.
 
 ## Listing
 
 - Name: **Tab Navigator**
-- Version: **1.10.7**
+- Version: **1.10.10**
 - Category suggestion: **Functionality & UI**
 - Language: **English**
 - Minimum Chrome version: **127**
 - Single purpose: Help people find and manage their browser tabs, including returning to a previously visited page.
-- Short description (manifest): Search open tabs, history, and bookmarks. Switch to your last tab or bookmark and close a group. All on your device.
+- Short description (manifest): Search open tabs, history and bookmarks. Jump to your last tab. Bookmark or close tab groups. We never collect your browsing data.
 - Homepage: https://github.com/brunorsini/tab-navigator
 - Support URL: https://github.com/brunorsini/tab-navigator/issues
 - Public contact email: **support@orsini.org**
@@ -58,10 +58,28 @@ No sign-in or test credentials are needed. In a regular Chrome window, open `htt
 
 To try the map, choose **Tab map → Site** and click a site name. Choose **Bookmark** to see the optional permission request and folder picker. Save a page to a named folder and close it. Reopen the popup, turn on **Bookmarks**, search for the folder name, and press Enter to reopen the saved page.
 
-## Upload and submit
+## Release an update
 
-1. Sign in to the [Chrome Web Store Developer Dashboard](https://chrome.google.com/webstore/devconsole/). For a new publisher, complete registration, enable two-step verification, and verify the public contact address. Review the publisher name and make the appropriate trader declaration. Google displays traders’ verified contact details on the listing. [Account setup](https://developer.chrome.com/docs/webstore/set-up-account) · [Trader verification](https://developer.chrome.com/docs/webstore/program-policies/trader-verification-faq)
-2. For a first submission, use **Add new item** and upload `dist/tab-navigator-1.10.7.zip`. For an existing draft, open that item and upload the package there. Its manifest is at the ZIP root. The accompanying `.sha256` file verifies the download.
-3. Under **Store listing**, paste the description and links above. Extract the store materials archive to upload the 128 × 128 icon, the 440 × 280 small promotional tile, and one or more of the 1280 × 800 screenshots. For a local build, the prepared assets are in `dist/store-1.10.7/`. Store listing assets and the extension package upload separately. [Listing fields and assets](https://developer.chrome.com/docs/webstore/cws-dashboard-listing)
-4. Under **Privacy**, enter the single purpose, permission explanations, privacy URL and data disclosures above. Under **Distribution**, choose **Free** and **Public**, and confirm the regions you intend to serve. Enter the reviewer instructions under **Test instructions**.
-5. Preview the listing, then select **Submit for review**. Google can publish automatically after approval. To make a final check yourself, turn off automatic publication in the confirmation dialog and publish from the dashboard after approval. [Google’s submission guide](https://developer.chrome.com/docs/webstore/publish)
+1. Increase the manifest, popup build and package versions together. Add a short entry to [What's new](extension/whats-new.html) describing the change from the user's point of view.
+2. Merge the tested version onto `main`. A manifest change starts the [Chrome Web Store workflow](https://github.com/brunorsini/tab-navigator/actions/workflows/chrome-web-store.yml). It tests and packages the committed source, authenticates with a short-lived Google token, uploads the ZIP to the existing item and submits it for normal review with automatic publication to all users after approval.
+3. Check the workflow result for the version confirmed by Google. Chrome downloads approved updates for store-installed copies. Users who installed an unpacked copy can install from the live listing to receive those updates.
+
+If a different update is already in review, the workflow preserves that submission and checks the latest version on `main` again daily. To retry sooner, use **Actions → Submit to Chrome Web Store → Run workflow**. Re-running a version that is already live or in review leaves it in place.
+
+### Connect the publisher once
+
+Enable the Chrome Web Store API in a Google Cloud project. Create a dedicated service account and link its email under **Account** in the Chrome Web Store Developer Dashboard. Google currently allows one service account per publisher. Check for an existing account before connecting one. [Google’s service account instructions](https://developer.chrome.com/docs/webstore/service-accounts)
+
+Configure GitHub Workload Identity Federation for that service account. Restrict the provider and binding to this repository and its `refs/heads/main` branch. Use the GitHub repository and owner IDs in the provider condition, and restrict the workflow to `.github/workflows/chrome-web-store.yml`. Grant the workflow identity **Workload Identity User** on that service account. [Google’s GitHub authentication guide](https://github.com/google-github-actions/auth#setup)
+
+Set the following repository variables under **Settings → Secrets and variables → Actions → Variables**.
+
+| Variable                         | Value                                                |
+| -------------------------------- | ---------------------------------------------------- |
+| `CWS_PUBLISHER_ID`               | Publisher ID shown in the store dashboard            |
+| `CWS_SERVICE_ACCOUNT`            | Email of the service account linked to the publisher |
+| `CWS_WORKLOAD_IDENTITY_PROVIDER` | Full Google provider name, starting with `projects/` |
+
+### Submit manually
+
+Open the existing Tab Navigator item in the [Developer Dashboard](https://chrome.google.com/webstore/devconsole/). Under **Package**, upload the versioned ZIP from `dist/`. Choose **Submit for review** with automatic publication after approval. Store screenshots and promotional materials upload separately under **Store listing**. [Google’s update guide](https://developer.chrome.com/docs/webstore/update)
