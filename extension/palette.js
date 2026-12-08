@@ -533,8 +533,11 @@ function renderRows(force = false) {
     if (!preview && item.kind === 'tab') {
       const check = node('button', 'pick-tab');
       check.setAttribute('role', 'checkbox');
+      const mark = node('span', 'pick-mark');
+      mark.setAttribute('aria-hidden', 'true');
+      check.append(mark);
       syncCheckbox(check, item);
-      check.title = `${selectionKey} checks or unchecks the highlighted tab`;
+      check.title = `Select or deselect this tab · ${selectionKey} selects the highlighted tab`;
       check.addEventListener('click', (event) => {
         event.stopPropagation();
         togglePicked(item.tabId);
@@ -629,7 +632,6 @@ function renderRows(force = false) {
 }
 function syncCheckbox(check, item) {
   const checked = picked.has(item.tabId);
-  check.textContent = checked ? '✓' : '';
   check.setAttribute('aria-checked', String(checked));
   check.setAttribute('aria-label', `${checked ? 'Deselect' : 'Select'} ${item.title}`);
   check.disabled = busy;

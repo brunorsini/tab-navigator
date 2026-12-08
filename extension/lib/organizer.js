@@ -193,16 +193,46 @@ export function folderPaths(root) {
 }
 // Only writable folders can be selected, including when a bookmark tree has
 // managed branches or multiple browser-managed top-level containers.
-export function bookmarkFolders(tree) {
+export function bookmarkFolders(tree, { lastBookmarkFolderId, lastBookmarkSavedAt = 0 } = {}) {
   const folders = [];
+  const roots = (tree[0]?.children || []).filter((n) => !n.url && !n.unmodifiable);
+  const monthlyParent =
+    roots.find((n) => n.folderType === 'other') || roots.find((n) => !n.folderType && n.id === '2');
+  let latestFolder;
+  let latestDate = 0;
+  let rememberedFolder;
   function visit(node, parent) {
-    if (node.url || node.unmodifiable) return;
-    const title = [parent, node.title].filter(Boolean).join(' / ');
-    if (node.id !== '0') folders.push({ id: node.id, title: title || 'Bookmarks' });
-    for (const child of node.children || []) visit(child, title);
+    if (node.unmodifiable) return;
+    if (node.url) {
+      if (parent && node.dateAdded > latestDate) {
+        latestDate = node.dateAdded;
+        latestFolder = parent;
+      }
+      return;
+    }
+    let folder;
+    if (node.id !== '0') {
+      const title = [parent?.title, node.title].filter(Boolean).join(' / ');
+      folder = { id: node.id, title: title || 'Bookmarks' };
+      if (node === monthlyParent) folder.monthlyArchiveParent = true;
+      if (node.id === lastBookmarkFolderId) rememberedFolder = folder;
+      folders.push(folder);
+    }
+    for (const child of node.children || []) visit(child, folder);
   }
-  for (const node of tree) visit(node, '');
+  for (const node of tree) visit(node);
+  const lastUsed =
+    rememberedFolder && lastBookmarkSavedAt >= latestDate
+      ? rememberedFolder
+      : latestFolder || rememberedFolder;
+  if (lastUsed) lastUsed.lastUsed = true;
   return folders;
+}
+
+export async function childBookmarkFolder(api, parentId, title) {
+  const children = await api.bookmarks.getChildren(parentId);
+  const folder = children.find((n) => !n.url && !n.unmodifiable && n.title === title);
+  return folder || api.bookmarks.create({ parentId, title });
 }
 
 async function saveInFolder(api, entries, { folderId, subfolder = '' }) {
@@ -211,14 +241,8 @@ async function saveInFolder(api, entries, { folderId, subfolder = '' }) {
     throw Error('That bookmark folder is no longer available. Choose another folder.');
   const name = subfolder.trim();
   if (name.length > 100) throw Error('Use a folder name of up to 100 characters.');
-  let parentId = folderId;
-  let children = await api.bookmarks.getChildren(parentId);
-  if (name) {
-    const existing = children.find((n) => !n.url && !n.unmodifiable && n.title === name);
-    const folder = existing || (await api.bookmarks.create({ parentId, title: name }));
-    parentId = folder.id;
-    children = await api.bookmarks.getChildren(parentId);
-  }
+  const parentId = name ? (await childBookmarkFolder(api, folderId, name)).id : folderId;
+  const children = await api.bookmarks.getChildren(parentId);
   const byUrl = new Map(children.map((item) => [item.url, item]));
   let added = 0;
   for (const page of entries) {
@@ -254,6 +278,7 @@ export async function saveLibrary(api, entries, destination) {
   }
   index(root);
   let added = 0;
+  let lastFolderId;
   for (const page of entries) {
     let item = seenUrls.get(page.url);
     if (!item) {
@@ -276,7 +301,8 @@ export async function saveLibrary(api, entries, destination) {
     }
     const [saved] = await api.bookmarks.get(item.id);
     if (saved?.url !== page.url) throw Error('A bookmark changed during saving. Review and retry.');
+    lastFolderId = saved.parentId;
     verified.push({ url: page.url, ids: page.ids });
   }
-  return { added, verified, rootId: root.id };
+  return { added, verified, rootId: root.id, lastFolderId };
 }

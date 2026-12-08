@@ -389,28 +389,31 @@ try {
   assert.equal(await activeId(), tabIds[1]);
   check('Repeated cycle and reverse commands preview a stable list and activate only on commit');
 
-  const otherWindow = await worker.evaluate(
-    async () => await chrome.windows.create({ url: 'https://example.org/other-window' }),
+  // Leave the last eligible tab inactive in the original window. Its active flag
+  // then shows whether a global switch really crossed windows, even in headless
+  // Chrome where both windows can report focused.
+  const previousTabId = tabIds[1];
+  const testOptionsId = await options.evaluate(async () => (await chrome.tabs.getCurrent()).id);
+  await setActive(testOptionsId);
+  const isPreviousTabActive = () =>
+    worker.evaluate(async (id) => (await chrome.tabs.get(id)).active, previousTabId);
+  const otherWindow = await worker.evaluate(async () =>
+    chrome.windows.create({ url: 'https://example.org/other-window', focused: true }),
   );
-  await worker.evaluate(async (id) => {
-    await chrome.windows.update(id, { focused: true });
-  }, otherWindow.id);
+  const sourceId = otherWindow.tabs[0].id;
+  await waitFor(async () => (await activeId()) === sourceId, 'single-tab window is current');
+  await setActive(sourceId);
   await options.evaluate(async () =>
     chrome.runtime.sendMessage({ type: 'settings', settings: { currentWindow: true } }),
   );
-  const before = await activeId();
   await run('toggle-last');
-  assert.equal(await activeId(), before);
+  assert.equal(await activeId(), sourceId);
+  assert.equal(await isPreviousTabActive(), false);
   await options.evaluate(async () =>
     chrome.runtime.sendMessage({ type: 'settings', settings: { currentWindow: false } }),
   );
   await run('toggle-last');
-  // Headless Chrome reports both windows as focused; inspect the activated target directly.
-  const destination = await options.evaluate(async () =>
-    chrome.tabs.get((await chrome.storage.session.get('state')).state.order[0]),
-  );
-  assert.notEqual(destination.id, before);
-  assert(destination.active);
+  await waitFor(isPreviousTabActive, 'previous tab in the other window becomes active');
   check('Window scope prevents jumping out of a single-tab window');
   await worker.evaluate(async (id) => chrome.windows.remove(id), otherWindow.id);
 
@@ -586,12 +589,12 @@ try {
       return box.top >= bounds.top && box.bottom <= Math.min(bounds.bottom, palette.innerHeight);
     }).length;
     const columns = (row) =>
-      ['.pick-tab', '.site-icon', '.result-title'].map(
+      ['.pick-mark', '.site-icon', '.result-title'].map(
         (selector) => row.querySelector(selector).getBoundingClientRect().left,
       );
     const current = results.querySelector('[data-origin]');
     const currentBox = current.getBoundingClientRect();
-    const checkbox = current.querySelector('.pick-tab').getBoundingClientRect();
+    const checkbox = current.querySelector('.pick-mark').getBoundingClientRect();
     const close = current.querySelector('.row-close').getBoundingClientRect();
     const shoulder = current.querySelector('.origin-contour path');
     const opposite = current.querySelector('.origin-contour use');
@@ -642,6 +645,24 @@ try {
     `The toolbar popup aligns checkbox, favicon, and title at ${toolbarLayout.current.join(', ')} CSS px and fits seven complete destinations`,
   );
   const originRow = list.locator('[data-origin]');
+  const columnRows = [originRow, list.locator('.result:not([data-origin])').first()];
+  for (const row of columnRows) {
+    const box = await row.boundingBox();
+    const media = await row.locator('.site-icon').boundingBox();
+    const control = row.getByRole('checkbox');
+    const hit = await control.boundingBox();
+    assert.equal(hit.x, box.x);
+    assert.equal(hit.y, box.y);
+    assert.equal(hit.height, box.height);
+    assert.equal(hit.x + hit.width, media.x);
+    assert(hit.width >= 44);
+    // Physical clicks in the padding must toggle even on the highlighted row.
+    await themePopup.mouse.click(hit.x + 1, hit.y + 1);
+    assert.equal(await control.getAttribute('aria-checked'), 'true');
+    await themePopup.mouse.click(media.x - 1, hit.y + hit.height - 1);
+    assert.equal(await control.getAttribute('aria-checked'), 'false');
+  }
+  check('The full checkbox column toggles selection right up to the site icon');
   const originBounds = await originRow.boundingBox();
   await originRow.hover();
   assert.equal(

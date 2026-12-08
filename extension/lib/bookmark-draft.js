@@ -27,8 +27,13 @@ export async function createBookmarkDraft(api, tabs) {
 export async function loadBookmarkDraft(api, id) {
   return (await api.storage.local.get(draftKey(id)))[draftKey(id)];
 }
-export async function saveBookmarkDraft(api, draft) {
-  await api.storage.local.set({ [draftKey(draft.id)]: draft });
+export function savedBookmarkDestination(folderId) {
+  return { lastBookmarkFolderId: folderId, lastBookmarkSavedAt: Date.now() };
+}
+export async function saveBookmarkDraft(api, draft, savedFolderId) {
+  const patch = { [draftKey(draft.id)]: draft };
+  if (savedFolderId) Object.assign(patch, savedBookmarkDestination(savedFolderId));
+  await api.storage.local.set(patch);
 }
 export function discardBookmarkDraft(api, id) {
   return Promise.all([
@@ -36,9 +41,20 @@ export function discardBookmarkDraft(api, id) {
     api.storage.session.remove(closeSessionKey(id)),
   ]);
 }
+export function conflictsWithSavedFolder(draft, options) {
+  return (
+    draft.createdFolderId &&
+    (options.folderId !== draft.createdFolderId || Boolean(options.title?.trim()))
+  );
+}
 export async function updateBookmarkOptions(api, id, options) {
   const draft = await loadBookmarkDraft(api, id);
   if (!draft || draft.state !== 'pending') return;
+  if (options.missingFolderId && options.missingFolderId === draft.createdFolderId) {
+    delete draft.createdFolderId;
+    delete draft.monthlyArchive;
+  }
+  if (conflictsWithSavedFolder(draft, options)) return;
   if (!draft.createdFolderId) {
     draft.folderId = options.folderId;
     draft.title = options.title;

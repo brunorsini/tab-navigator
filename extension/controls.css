@@ -59,8 +59,7 @@
   background: var(--selected);
   border-color: var(--accent);
 }
-.filter .check,
-.pick-tab {
+.filter .check {
   border-color: var(--accent);
 }
 .choice-switch {

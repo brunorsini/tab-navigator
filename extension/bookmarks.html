@@ -67,6 +67,35 @@
         <div id="bookmark-list" class="bookmark-list"></div>
         <button id="bookmark-more" class="subtle-button" hidden>Show more</button>
       </details>
+      <section id="bookmark-monthly-section" aria-label="Monthly bookmark shortcut" hidden>
+        <button
+          id="bookmark-monthly"
+          type="button"
+          aria-describedby="bookmark-monthly-hint"
+          disabled
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            aria-hidden="true"
+          >
+            <path
+              d="M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z"
+            />
+            <path d="M12 10v6m-3-3 3 3 3-3" />
+          </svg>
+          <span>
+            <strong id="bookmark-monthly-label">Save to monthly folder and close tabs</strong>
+            <span id="bookmark-monthly-path"></span>
+          </span>
+        </button>
+        <p id="bookmark-monthly-hint">
+          Find these pages again in Tab Navigator. Turn on <b>Bookmarks</b> and search by page title
+          or folder name. Pinned, active and playing tabs stay open.
+        </p>
+      </section>
     </main>
   </body>
 </html>

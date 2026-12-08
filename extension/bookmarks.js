@@ -9,7 +9,10 @@ let draft,
   sameSession = false,
   limit = 30,
   saving = Promise.resolve(),
-  ready = false;
+  ready = false,
+  monthlyParent = '',
+  displayedMonth = '',
+  monthTimer;
 const undo = createUndoBars($('bookmark-undo'), { restore });
 const quantity = (n, noun) => `${n.toLocaleString()} ${noun}${n === 1 ? '' : 's'}`;
 const message = (text, error = false) => {
@@ -19,13 +22,14 @@ const message = (text, error = false) => {
 };
 function formOptions() {
   return {
-    folderId: draft.folderId,
-    title: draft.title,
+    folderId: draft.createdFolderId || draft.folderId,
+    title: draft.createdFolderId ? '' : draft.title,
     closeAfterSave: $('bookmark-close').checked,
   };
 }
-function remember() {
+function remember(missingFolderId) {
   const options = formOptions();
+  if (missingFolderId) options.missingFolderId = missingFolderId;
   saving = saving.catch(() => {}).then(() => request('bookmark-draft-options', { id, options }));
   saving.catch((error) => message(`Could not keep your selection: ${error.message}`, true));
   return saving;
@@ -72,6 +76,16 @@ async function restore(batchId) {
     await refreshUndo().catch((error) => message(error.message, true));
   }
 }
+function updateMonthlyPath() {
+  const now = new Date();
+  displayedMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  $('bookmark-monthly-path').textContent = `${monthlyParent} / TabNavigator / ${displayedMonth}`;
+  clearTimeout(monthTimer);
+  if (!$('bookmark-monthly-section').hidden) {
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    monthTimer = setTimeout(updateMonthlyPath, tomorrow - now);
+  }
+}
 function sync() {
   if (!draft) return;
   const complete = draft.state === 'complete';
@@ -105,8 +119,16 @@ function sync() {
     ? 'Saved to Chrome bookmarks'
     : 'Save to Chrome bookmarks';
   $('bookmark-intro').textContent = complete
-    ? 'You can find these pages in your chosen Chrome bookmark folder.'
+    ? draft.monthlyArchive
+      ? `In Tab Navigator, turn on Bookmarks and search for ${draft.monthlyArchive} to find these pages again.`
+      : 'Find these pages again in Tab Navigator. Turn on Bookmarks and search by title or folder name.'
     : 'Choose a Chrome bookmark folder for these pages.';
+  $('bookmark-monthly-section').hidden =
+    complete || !allowed || !monthlyParent || !sameSession || Boolean(draft.createdFolderId);
+  $('bookmark-monthly').disabled = busy || !ready || !draft.tabs.length;
+  updateMonthlyPath();
+  $('bookmark-monthly-label').textContent =
+    `Save to monthly folder and close ${quantity(count, 'tab')}`;
   $('discard-draft').textContent = complete ? 'Done' : 'Cancel';
   $('save-bookmarks').hidden = complete;
   $('bookmark-preview').hidden = complete;
@@ -141,19 +163,29 @@ async function loadFolders() {
   allowed = await chrome.permissions.contains({ permissions: ['bookmarks'] });
   if (allowed && draft.state !== 'complete') {
     const folders = await request('bookmark-folders');
+    monthlyParent = folders.find((folder) => folder.monthlyArchiveParent)?.title || '';
+    const lastUsed = folders.find((folder) => folder.lastUsed);
     $('bookmark-destination').replaceChildren();
     for (const folder of folders) {
       const option = document.createElement('option');
       option.value = folder.id;
-      option.textContent = folder.title;
-      $('bookmark-destination').append(option);
+      option.textContent = folder.lastUsed ? `${folder.title} · Last used` : folder.title;
+      if (folder.lastUsed) $('bookmark-destination').prepend(option);
+      else $('bookmark-destination').append(option);
+    }
+    let missingFolderId;
+    if (draft.createdFolderId && !folders.some((folder) => folder.id === draft.createdFolderId)) {
+      missingFolderId = draft.createdFolderId;
+      delete draft.createdFolderId;
+      delete draft.monthlyArchive;
+      draft.title = '';
     }
     if (!folders.some((folder) => folder.id === draft.folderId))
-      draft.folderId = folders[0]?.id || '';
+      draft.folderId = lastUsed?.id || folders[0]?.id || '';
     $('bookmark-destination').value = draft.createdFolderId || draft.folderId;
-    $('bookmark-name').value = draft.title || '';
+    $('bookmark-name').value = draft.createdFolderId ? '' : draft.title || '';
     $('bookmark-close').checked = sameSession && draft.closeAfterSave === true;
-    await remember();
+    await remember(missingFolderId);
   }
   sync();
 }
@@ -187,22 +219,32 @@ $('bookmark-more').addEventListener('click', () => {
   limit += 30;
   sync();
 });
-$('save-bookmarks').addEventListener('click', async () => {
+async function save(options) {
   if (busy) return;
   busy = true;
   sync();
   try {
     await saving;
-    const result = await request('bookmark-draft', { id, options: formOptions() });
+    const result = await request('bookmark-draft', { id, options });
     draft = await loadBookmarkDraft(chrome, id);
+    if (draft.state !== 'complete') await loadFolders();
     showResult(result);
   } catch (error) {
+    draft = (await loadBookmarkDraft(chrome, id)) || draft;
+    await loadFolders().catch(() => {});
     message(error.message, true);
   } finally {
     busy = false;
     sync();
     await refreshUndo().catch((error) => message(error.message, true));
   }
+}
+$('save-bookmarks').addEventListener('click', () => save(formOptions()));
+$('bookmark-monthly').addEventListener('click', () =>
+  save({ monthlyArchive: displayedMonth, closeAfterSave: true }),
+);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) sync();
 });
 async function cancel() {
   if (busy) return;

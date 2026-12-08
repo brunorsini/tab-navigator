@@ -4,7 +4,7 @@ import { saveLibrary } from './lib/organizer.js';
 import { bulkActions } from './lib/bulk.js';
 import { openSplitView } from './lib/split-view.js';
 import { isBookmarkPage } from './lib/search.js';
-import { updateBookmarkOptions } from './lib/bookmark-draft.js';
+import { savedBookmarkDestination, updateBookmarkOptions } from './lib/bookmark-draft.js';
 import {
   CAPTURE_ORIGINS,
   normalizeExcludedSites,
@@ -373,7 +373,8 @@ async function closeOrganizerEntries(entries, windowId) {
 async function saveOrganizer({ entries, close, windowId, destination }) {
   if (!(await chrome.permissions.contains({ permissions: ['bookmarks'] })))
     throw Error('Allow Chrome bookmark access to save.');
-  const { added, verified, rootId } = await saveLibrary(chrome, entries, destination);
+  const { added, verified, rootId, lastFolderId } = await saveLibrary(chrome, entries, destination);
+  await chrome.storage.local.set(savedBookmarkDestination(lastFolderId || rootId));
   const closed = close ? await closeOrganizerEntries(verified, windowId) : 0;
   return { added, closed, rootId };
 }

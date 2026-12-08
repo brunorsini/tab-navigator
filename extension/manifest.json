@@ -3,7 +3,7 @@
   "name": "Tab Navigator",
   "short_name": "Tab Navigator",
   "description": "Search open tabs, history and bookmarks. Jump to your last tab. Bookmark or close tab groups. We never collect your browsing data.",
-  "version": "1.10.11",
+  "version": "1.10.12",
   "minimum_chrome_version": "127",
   "incognito": "not_allowed",
   "permissions": ["tabs", "tabGroups", "storage", "history", "scripting", "favicon"],
@@ -15,7 +15,7 @@
   },
   "action": {
     "default_title": "Tab Navigator — Find a tab",
-    "default_popup": "popup.html?ui=1.10.11",
+    "default_popup": "popup.html?ui=1.10.12",
     "default_icon": {
       "16": "icons/toolbar-16.png",
       "32": "icons/toolbar-32.png",

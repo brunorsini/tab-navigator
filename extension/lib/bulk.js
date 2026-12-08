@@ -2,9 +2,15 @@
 // BEFORE closing anything, so large batches and popup/worker exits remain undoable.
 import { closeReviews } from './close-review.js';
 import { checkTabInput } from './input-check.js';
-import { closeSessionKey, loadBookmarkDraft, saveBookmarkDraft } from './bookmark-draft.js';
+import {
+  closeSessionKey,
+  conflictsWithSavedFolder,
+  loadBookmarkDraft,
+  saveBookmarkDraft,
+  savedBookmarkDestination,
+} from './bookmark-draft.js';
 import { UNDO_DURATION, undoExpiry } from './undo-time.js';
-import { bookmarkFolders } from './organizer.js';
+import { bookmarkFolders, childBookmarkFolder } from './organizer.js';
 export function bulkActions(api) {
   const reviews = closeReviews(api);
   const getJournal = async () =>
@@ -356,7 +362,11 @@ export function bulkActions(api) {
   async function folders() {
     if (!(await api.permissions.contains({ permissions: ['bookmarks'] })))
       throw new Error('Allow bookmark access to choose a folder.');
-    return bookmarkFolders(await api.bookmarks.getTree());
+    const [tree, previous] = await Promise.all([
+      api.bookmarks.getTree(),
+      api.storage.local.get(['lastBookmarkFolderId', 'lastBookmarkSavedAt']),
+    ]);
+    return bookmarkFolders(tree, previous);
   }
   async function bookmark(ids, folderId, title) {
     const tabs = await liveTabs(ids);
@@ -384,14 +394,61 @@ export function bulkActions(api) {
         failed++;
       }
     }
+    if (count || skipped) await api.storage.local.set(savedBookmarkDestination(parentId));
     return { count, skipped, failed };
+  }
+  async function draftDestination(draft, options) {
+    const available = await folders();
+    const month = options?.monthlyArchive;
+    if (month !== undefined) {
+      if (
+        typeof month !== 'string' ||
+        !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
+        options.closeAfterSave !== true
+      )
+        throw Error('Choose a valid month to bookmark and close these tabs.');
+      if (draft.createdFolderId && month !== draft.monthlyArchive)
+        throw Error(
+          'This selection already has a bookmark destination. Retry the remaining pages there.',
+        );
+      if (!draft.createdFolderId) {
+        const parent = available.find((folder) => folder.monthlyArchiveParent);
+        if (!parent) throw Error('Chrome’s Other bookmarks folder is unavailable.');
+        const archive = await childBookmarkFolder(api, parent.id, 'TabNavigator');
+        const folder = await childBookmarkFolder(api, archive.id, month);
+        draft.folderId = folder.id;
+        draft.createdFolderId = folder.id;
+        draft.monthlyArchive = month;
+        draft.title = '';
+        draft.closeAfterSave = true;
+        await saveBookmarkDraft(api, draft);
+        return folder.id;
+      }
+    }
+    const parentId = draft.createdFolderId || draft.folderId;
+    if (!available.some((folder) => folder.id === parentId))
+      throw Error('Choose an available bookmark folder.');
+    if (!draft.createdFolderId && String(draft.title || '').trim()) {
+      const folder = await api.bookmarks.create({
+        parentId,
+        title: draft.title.trim().slice(0, 100),
+      });
+      draft.createdFolderId = folder.id;
+      await saveBookmarkDraft(api, draft);
+      return folder.id;
+    }
+    return parentId;
   }
   async function bookmarkDraft(id, options) {
     const draft = await loadBookmarkDraft(api, id);
     if (!draft) throw Error('This saved selection was not found.');
     if (draft.state === 'complete') return draft.result;
     // Use the choices on the submitting page even when another chooser is open.
-    if (options && !draft.createdFolderId) {
+    if (options && options.monthlyArchive === undefined) {
+      if (conflictsWithSavedFolder(draft, options))
+        throw Error(
+          'The bookmark destination changed in another chooser. Check the folder and try again.',
+        );
       draft.folderId = options.folderId;
       draft.title = options.title;
     }
@@ -401,19 +458,7 @@ export function bulkActions(api) {
       throw Error(
         'These tabs came from an earlier session. Select them again to bookmark and close.',
       );
-    const available = await folders();
-    if (!available.some((folder) => folder.id === (draft.createdFolderId || draft.folderId)))
-      throw Error('Choose an available bookmark folder.');
-    let parentId = draft.createdFolderId || draft.folderId;
-    if (!draft.createdFolderId && String(draft.title || '').trim()) {
-      const folder = await api.bookmarks.create({
-        parentId,
-        title: draft.title.trim().slice(0, 100),
-      });
-      parentId = folder.id;
-      draft.createdFolderId = parentId;
-      await saveBookmarkDraft(api, draft);
-    }
+    const parentId = await draftDestination(draft, options);
     const existing = new Map(
       (await api.bookmarks.getChildren(parentId)).map((item) => [item.url, item.id]),
     );
@@ -483,7 +528,7 @@ export function bulkActions(api) {
     draft.result = result;
     draft.state = result.failed ? 'pending' : 'complete';
     draft.tabs = remaining;
-    await saveBookmarkDraft(api, draft);
+    await saveBookmarkDraft(api, draft, result.count || result.skipped ? parentId : null);
     if (!result.failed) await api.storage.session.remove(sessionKey);
     return result;
   }

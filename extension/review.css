@@ -817,6 +817,42 @@ input[type='checkbox'] {
   border-top: 1px solid var(--line);
   padding-top: 12px;
 }
+#bookmark-monthly-section {
+  margin-top: 24px;
+}
+#bookmark-monthly {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+  padding: 14px 18px;
+  border: 1px solid var(--control-line);
+  border-radius: 10px;
+  background: var(--selected);
+  color: var(--accent-text);
+  text-align: start;
+  font-size: 14px;
+}
+#bookmark-monthly:enabled:hover {
+  border-color: var(--accent);
+}
+#bookmark-monthly svg {
+  width: 24px;
+  flex: none;
+}
+#bookmark-monthly-path {
+  display: block;
+  margin-top: 4px;
+  color: var(--text);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+#bookmark-monthly-hint {
+  margin: 8px 2px 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
 @media (max-width: 540px) {
   .bookmark-page {
     padding: 24px 16px;

@@ -5,7 +5,7 @@ The [live Tab Navigator listing](https://chromewebstore.google.com/detail/tab-na
 ## Listing
 
 - Name: **Tab Navigator**
-- Version: **1.10.11**
+- Version: **1.10.12**
 - Category suggestion: **Functionality & UI**
 - Language: **English**
 - Minimum Chrome version: **127**
