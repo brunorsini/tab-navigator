@@ -36,6 +36,7 @@
   "lib/search.js",
   "lib/split-view.js",
   "lib/state.js",
+  "lib/store-version.js",
   "lib/tab-thumbnail-capture.js",
   "lib/tab-thumbnail-store.js",
   "lib/tab-visuals.js",

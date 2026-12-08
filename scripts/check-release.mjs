@@ -70,10 +70,10 @@ export async function checkRelease() {
   assert(
     !manifest.key && !manifest.oauth2 && !manifest.externally_connectable && !manifest.update_url,
   );
-  assert(
-    !manifest.host_permissions && !manifest.content_scripts,
-    'Website access must remain optional.',
-  );
+  // The checkout can check the public version as soon as it is loaded unpacked.
+  // The packager removes this grant before producing the Store ZIP.
+  assert.deepEqual(manifest.host_permissions, ['https://clients2.google.com/*']);
+  assert(!manifest.content_scripts);
   assert.deepEqual(manifest.permissions, [
     'tabs',
     'tabGroups',
@@ -84,8 +84,10 @@ export async function checkRelease() {
   ]);
   assert.deepEqual(manifest.optional_permissions, ['bookmarks']);
   assert.deepEqual(manifest.optional_host_permissions, ['http://*/*', 'https://*/*', '<all_urls>']);
-  assert(manifest.content_security_policy.extension_pages.includes("connect-src 'none'"));
-  assert(manifest.content_security_policy.extension_pages.includes("script-src 'self'"));
+  assert.deepEqual(manifest.content_security_policy, {
+    extension_pages:
+      "script-src 'self'; object-src 'none'; base-uri 'none'; connect-src https://clients2.google.com/service/update2/crx; form-action 'none'",
+  });
   assert.equal(manifest.action.default_popup, `popup.html?ui=${manifest.version}`);
   assert.equal(
     await readFile(join(extension, 'LICENSE'), 'utf8'),
@@ -119,10 +121,12 @@ export async function checkRelease() {
     assert(!/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(text), `Private key in ${file}`);
     if (file.endsWith('.js')) {
       execFileSync(process.execPath, ['--check', path], { stdio: 'pipe' });
-      assert(
-        !/\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|eval)\s*\(|\bnew\s+Function\s*\(/.test(
-          text,
-        ),
+      const calls = text.match(
+        /\b(?:fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon|eval)\s*\(|\bnew\s+Function\s*\(/g,
+      );
+      assert.deepEqual(
+        calls || [],
+        file === 'lib/store-version.js' ? ['fetch('] : [],
         `Review network/dynamic-code use in ${file}`,
       );
       assert(

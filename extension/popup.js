@@ -27,7 +27,7 @@ if (mascot && motion) {
   }
 }
 
-const build = '1.10.12';
+const build = '1.10.13';
 await startPopup({
   document,
   location,
@@ -65,6 +65,7 @@ await startPopup({
     'clear-selection',
     'bulk-bar',
     'close-tabs',
+    'close-tabs-label',
     'group-tabs',
     'bookmark-tabs',
     'split-tabs',

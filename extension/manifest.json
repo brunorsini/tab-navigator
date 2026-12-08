@@ -3,10 +3,11 @@
   "name": "Tab Navigator",
   "short_name": "Tab Navigator",
   "description": "Search open tabs, history and bookmarks. Jump to your last tab. Bookmark or close tab groups. We never collect your browsing data.",
-  "version": "1.10.12",
+  "version": "1.10.13",
   "minimum_chrome_version": "127",
   "incognito": "not_allowed",
   "permissions": ["tabs", "tabGroups", "storage", "history", "scripting", "favicon"],
+  "host_permissions": ["https://clients2.google.com/*"],
   "optional_permissions": ["bookmarks"],
   "optional_host_permissions": ["http://*/*", "https://*/*", "<all_urls>"],
   "background": {
@@ -15,7 +16,7 @@
   },
   "action": {
     "default_title": "Tab Navigator — Find a tab",
-    "default_popup": "popup.html?ui=1.10.12",
+    "default_popup": "popup.html?ui=1.10.13",
     "default_icon": {
       "16": "icons/toolbar-16.png",
       "32": "icons/toolbar-32.png",
@@ -60,6 +61,6 @@
     }
   },
   "content_security_policy": {
-    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; connect-src 'none'; form-action 'none'"
+    "extension_pages": "script-src 'self'; object-src 'none'; base-uri 'none'; connect-src https://clients2.google.com/service/update2/crx; form-action 'none'"
   }
 }

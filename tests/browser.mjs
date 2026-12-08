@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, rm, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { displayUrl } from '../extension/lib/search.js';
+import { checkBulkShortcuts } from './bulk-shortcuts.mjs';
 import { checkCollapsibleDomains } from './collapsible-domains.mjs';
 
 const root = resolve(import.meta.dirname, '..');
@@ -36,6 +37,13 @@ const waitFor = async (fn, label) => {
   throw new Error(`Timed out: ${label}`);
 };
 try {
+  const storeVersion = '1.0.0';
+  await context.route('https://clients2.google.com/service/update2/crx?*', (route) =>
+    route.fulfill({
+      contentType: 'application/xml',
+      body: `<gupdate><app appid="mnpjjfgmfjepgacgplefcjpanofdnmef"><updatecheck status="ok" version="${storeVersion}"/></app></gupdate>`,
+    }),
+  );
   let worker = context.serviceWorkers()[0] || (await context.waitForEvent('serviceworker'));
   const id = new URL(worker.url()).host;
   const base = `chrome-extension://${id}`;
@@ -130,7 +138,11 @@ try {
   const versionLink = popup.getByRole('link', {
     name: `What's new in Tab Navigator ${installedVersion}`,
   });
-  assert.equal(await versionLink.innerText(), `v${installedVersion}`);
+  await waitFor(
+    async () => (await versionLink.innerText()) === `v${installedVersion} (CWS ${storeVersion})`,
+    'unpacked version compared with the Store',
+  );
+  assert(await versionLink.evaluate((link) => link.classList.contains('version-mismatch')));
   assert.equal(await versionLink.getAttribute('href'), 'whats-new.html');
   await waitFor(
     async () => (await popup.locator('.favicon.loaded').count()) >= 4,
@@ -944,6 +956,10 @@ try {
   );
   assert.deepEqual(remotePopupRequests, []);
   check('Searching and displaying favicons makes no remote requests from the palette');
+  await checkBulkShortcuts(context, worker, base, output);
+  check(
+    'Contextual keyboard shortcuts act on the selected tabs and respect dialogs and unavailable actions',
+  );
   assert.deepEqual(errors, []);
   await writeFile(
     join(output, 'report.json'),

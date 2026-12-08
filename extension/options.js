@@ -1,5 +1,7 @@
 import { request, applyTheme, shortcutLabel } from './lib/client.js';
+import { showStoreVersion } from './lib/store-version.js';
 const $ = (id) => document.getElementById(id);
+showStoreVersion($('settings-version')).catch(() => {});
 const ORIGINS = ['http://*/*', 'https://*/*'];
 let prefs;
 let editingPreviewSites = false;

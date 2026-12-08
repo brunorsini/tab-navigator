@@ -7,6 +7,7 @@ The tab map groups open pages locally by topic, site, or time since last use. If
 ## Data used
 
 - Tab titles, URLs, group names, identifiers, and access times are used to display, rank, and activate tabs.
+- When you run an unpacked copy, the popup and Settings check Google’s extension update service for the public Store version. The request contains Tab Navigator’s public Store ID and Chrome’s major version for compatibility. It omits credentials, your installed extension version and browsing data. The local cache holds the result and check times. Copies installed through the Chrome Web Store leave update checks to Chrome.
 - Website favicons are read through Chrome's local favicon cache to identify tab, history, and bookmark results. The extension does not contact external favicon services or fetch icons directly from websites. Chrome itself manages its browser favicon database.
 - Chrome history titles, URLs, and visit times are read when history search is enabled. Tab Navigator does not modify or delete your browser history.
 - Appearance, domain grouping, window scope, and preferences for page text, previews, and excluded preview domains are stored in Chrome's local extension storage. Search source choices last only while the palette is open and reset to tabs only when reopened.
@@ -37,4 +38,4 @@ For help or privacy questions, email [support@orsini.org](mailto:support@orsini.
 
 You can also use [GitHub Issues](https://github.com/brunorsini/tab-navigator/issues) for public reports. Security issues can be reported [privately](https://github.com/brunorsini/tab-navigator/security/advisories/new). Email providers and GitHub operate separately under their own privacy policies; contacting support is your choice.
 
-Last updated December 2, 2026.
+Last updated December 7, 2026.

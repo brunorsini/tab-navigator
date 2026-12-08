@@ -22,6 +22,7 @@ import {
   pendingBookmarkDraft,
 } from './lib/bookmark-draft.js';
 import { palettePort } from './lib/palette-port.js';
+import { showStoreVersion } from './lib/store-version.js';
 import {
   HEADING_HEIGHT,
   groupResults,
@@ -31,17 +32,27 @@ import {
   visibleRange,
 } from './lib/result-view.js';
 const $ = (id) => document.getElementById(id);
-const version = chrome.runtime.getManifest().version;
 const versionLink = $('popup-version');
-versionLink.textContent = `v${version}`;
-versionLink.title = `What's new in Tab Navigator ${version}`;
-versionLink.setAttribute('aria-label', versionLink.title);
+showStoreVersion(versionLink).catch(() => {});
 const input = $('search');
 const tabVisuals = createTabVisuals(siteIcon, getTabThumbnail);
 $('results').style.setProperty('--result-heading-height', `${HEADING_HEIGHT}px`);
 const uiBuild = new URL(import.meta.url).searchParams.get('ui');
-const selectionKey = /Mac/.test(navigator.platform) ? '⌘ ↵' : 'Ctrl ↵';
+const isMac = /Mac/.test(navigator.platform);
+const selectionKey = isMac ? '⌘ ↵' : 'Ctrl ↵';
 $('selection-shortcut').textContent = selectionKey;
+const bulkShortcuts = new Map([
+  ['x', $('close-tabs')],
+  ['g', $('group-tabs')],
+  ['b', $('bookmark-tabs')],
+  ['s', $('split-tabs')],
+]);
+for (const [key, button] of bulkShortcuts) {
+  const letter = key.toUpperCase();
+  button.querySelector('.bulk-shortcut').textContent = isMac ? `⌃⌘${letter}` : `Alt+${letter}`;
+  button.setAttribute('aria-keyshortcuts', isMac ? `Control+Meta+${letter}` : `Alt+${letter}`);
+  button.title = isMac ? `Control + Command + ${letter}` : `Alt + ${letter}`;
+}
 // Each opening starts with the user's main job: finding an open tab.
 const sources = { tabs: true, history: false, bookmarks: false };
 let data,
@@ -690,7 +701,7 @@ function syncSelection() {
   $('bulk-bar').hidden = !picked.size;
   for (const id of ['close-tabs', 'group-tabs', 'bookmark-tabs', 'clear-selection'])
     $(id).disabled = busy;
-  $('close-tabs').textContent =
+  $('close-tabs-label').textContent =
     `Close ${picked.size.toLocaleString()} ${picked.size === 1 ? 'tab' : 'tabs'}`;
   const reason = splitAvailability(
     tabs.filter((tab) => picked.has(tab.tabId)),
@@ -853,6 +864,9 @@ $('split-tabs').addEventListener('click', async () => {
   }
 });
 $('bookmark-tabs').addEventListener('click', async () => {
+  if (busy || !picked.size) return;
+  busy = true;
+  syncSelection();
   try {
     const draft = await createBookmarkDraft(
       chrome,
@@ -862,6 +876,9 @@ $('bookmark-tabs').addEventListener('click', async () => {
     window.close();
   } catch (error) {
     notice(error.message);
+  } finally {
+    busy = false;
+    syncSelection();
   }
 });
 let pendingBookmark;
@@ -1084,6 +1101,24 @@ document.addEventListener('keydown', (event) => {
       );
     }
     return;
+  }
+  const bulkModifier = isMac
+    ? event.ctrlKey && event.metaKey && !event.altKey
+    : event.altKey && !event.ctrlKey && !event.metaKey;
+  if (
+    picked.size &&
+    bulkModifier &&
+    !event.defaultPrevented &&
+    !event.shiftKey &&
+    !event.getModifierState('AltGraph')
+  ) {
+    const button = bulkShortcuts.get(event.key.toLowerCase());
+    if (button) {
+      event.preventDefault();
+      if (!event.repeat && !button.disabled && button.getAttribute('aria-disabled') !== 'true')
+        button.click();
+      return;
+    }
   }
   if (event.key === 'Escape') {
     event.preventDefault();

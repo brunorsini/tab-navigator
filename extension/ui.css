@@ -1295,6 +1295,17 @@ mark {
 .popup-version:is(:hover, :focus-visible) {
   color: var(--accent-text);
 }
+.version-mismatch,
+.popup-version.version-mismatch:is(:hover, :focus-visible) {
+  color: light-dark(#a52e32, #ff9b97);
+}
+.version-check {
+  padding: 2px 4px;
+  color: var(--accent-text);
+  font-size: 11px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
 .popup .topbar-right {
   gap: 10px;
 }
@@ -1591,10 +1602,23 @@ html:is([data-theme='light'], [data-theme='chartroom']) {
   display: none;
 }
 .footer .bulk-bar button {
-  padding: 2px 9px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 2px 7px;
   font-size: 11px;
   line-height: 18px;
   white-space: nowrap;
+}
+.bulk-shortcut {
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 14px;
+  padding: 0 3px;
+}
+.bulk-shortcut:empty {
+  display: none;
 }
 .split-control {
   position: relative;
@@ -1610,26 +1634,60 @@ html:is([data-theme='light'], [data-theme='chartroom']) {
     width: 100vw;
   }
 }
-@media (max-width: 490px) {
-  .footer,
-  .selection-bar {
-    padding-inline: 12px;
-  }
-  .footer .bulk-bar button {
-    padding-inline: 7px;
-  }
-  .bulk-bar .wide-action,
-  .selection-bar:has(#clear-selection:not([hidden])) #organize-tabs,
-  .key-hints > span:nth-child(3) {
+@media (max-width: 609px) {
+  .bulk-bar .wide-action {
     display: none;
   }
   .bulk-bar .short-action {
     display: inline;
   }
 }
+@media (max-width: 540px) {
+  .footer {
+    padding-inline: 12px;
+    height: 46px;
+  }
+  .footer .bulk-bar button {
+    flex-direction: column;
+    gap: 1px;
+    padding: 2px 5px;
+    line-height: 15px;
+  }
+}
+@media (max-width: 490px) {
+  .selection-bar {
+    padding-inline: 12px;
+  }
+  .selection-bar:has(#clear-selection:not([hidden])) #organize-tabs,
+  .key-hints > span:nth-child(3) {
+    display: none;
+  }
+}
 @media (max-width: 360px) {
   .key-hints > span:last-child {
     display: none;
+  }
+}
+@media (max-width: 349px) {
+  .footer {
+    height: 60px;
+  }
+  .bulk-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .footer .bulk-bar button {
+    width: 100%;
+    flex-direction: row;
+    gap: 4px;
+  }
+  .close-tabs-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .split-control {
+    margin-inline-start: 0;
   }
 }
 .bulk-bar button[aria-disabled='true'] {
