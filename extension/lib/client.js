@@ -2,7 +2,7 @@ export async function request(type, data = {}) {
   const response = await chrome.runtime.sendMessage({ type, ...data });
   if (!response?.ok)
     throw new Error(
-      response?.error || 'Tab Navigator could not connect. Close and reopen it to try again.',
+      response?.error || 'Tab Terrier could not connect. Close and reopen it to try again.',
     );
   return response.data;
 }

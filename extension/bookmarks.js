@@ -79,7 +79,7 @@ async function restore(batchId) {
 function updateMonthlyPath() {
   const now = new Date();
   displayedMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  $('bookmark-monthly-path').textContent = `${monthlyParent} / TabNavigator / ${displayedMonth}`;
+  $('bookmark-monthly-path').textContent = `${monthlyParent} / ${displayedMonth}`;
   clearTimeout(monthTimer);
   if (!$('bookmark-monthly-section').hidden) {
     const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
@@ -120,8 +120,8 @@ function sync() {
     : 'Save to Chrome bookmarks';
   $('bookmark-intro').textContent = complete
     ? draft.monthlyArchive
-      ? `In Tab Navigator, turn on Bookmarks and search for ${draft.monthlyArchive} to find these pages again.`
-      : 'Find these pages again in Tab Navigator. Turn on Bookmarks and search by title or folder name.'
+      ? `In Tab Terrier, turn on Bookmarks and search for ${draft.monthlyArchive} to find these pages again.`
+      : 'Find these pages again in Tab Terrier. Turn on Bookmarks and search by title or folder name.'
     : 'Choose a Chrome bookmark folder for these pages.';
   $('bookmark-monthly-section').hidden =
     complete || !allowed || !monthlyParent || !sameSession || Boolean(draft.createdFolderId);
@@ -163,7 +163,8 @@ async function loadFolders() {
   allowed = await chrome.permissions.contains({ permissions: ['bookmarks'] });
   if (allowed && draft.state !== 'complete') {
     const folders = await request('bookmark-folders');
-    monthlyParent = folders.find((folder) => folder.monthlyArchiveParent)?.title || '';
+    const archive = folders.find((folder) => folder.monthlyArchiveParent);
+    monthlyParent = archive ? `${archive.title} / ${archive.archiveName}` : '';
     const lastUsed = folders.find((folder) => folder.lastUsed);
     $('bookmark-destination').replaceChildren();
     for (const folder of folders) {

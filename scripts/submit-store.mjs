@@ -167,9 +167,12 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
     const manifest = JSON.parse(
       execFileSync('unzip', ['-p', resolve(file), 'manifest.json'], { encoding: 'utf8' }),
     );
-    if (manifest.name !== 'Tab Navigator' || manifest.version !== version) {
+    if (
+      manifest.name !== 'Tab Terrier – Navigate & Organize Tabs' ||
+      manifest.version !== version
+    ) {
       throw new Error(
-        'The ZIP must contain the Tab Navigator manifest at the requested release version.',
+        'The ZIP must contain the Tab Terrier manifest at the requested release version.',
       );
     }
     const message = await submitStorePackage({
@@ -178,7 +181,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
       publisher: process.env.CWS_PUBLISHER_ID,
       token: process.env.CWS_ACCESS_TOKEN,
     });
-    console.log(`Tab Navigator ${version}: ${message}`);
+    console.log(`Tab Terrier ${version}: ${message}`);
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

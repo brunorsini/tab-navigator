@@ -91,7 +91,7 @@ export async function showStoreVersion(label) {
   function render(suffix = '', mismatch = false, hint = '') {
     label.textContent = text + suffix;
     label.classList.toggle('version-mismatch', mismatch);
-    label.title = [hint, link ? `What's new in Tab Navigator ${version}` : '']
+    label.title = [hint, link ? `What's new in Tab Terrier ${version}` : '']
       .filter(Boolean)
       .join(' ');
     if (link) label.setAttribute('aria-label', label.title);

@@ -1,13 +1,13 @@
-<p align="center"><img src="extension/icons/256.png" width="112" height="112" alt="Tab Navigator's schnauzer sailor mascot"></p>
+<p align="center"><img src="extension/icons/256.png" width="112" height="112" alt="Tab Terrier's schnauzer sailor mascot"></p>
 
-# Tab Navigator
+# Tab Terrier – Navigate & Organize Tabs
 
-Find open tabs by title or address, jump back to a recent tab, or bookmark and close a group of pages. Search and organization run locally in Chrome.
+Search open tabs, history and bookmarks. Switch instantly, close duplicates and organize tabs. We never collect your browsing data.
 
 [![Checks](https://github.com/brunorsini/tab-navigator/actions/workflows/checks.yml/badge.svg)](https://github.com/brunorsini/tab-navigator/actions/workflows/checks.yml)
 [Releases](https://github.com/brunorsini/tab-navigator/releases) · [User guide](docs/usage.md) · [Privacy](PRIVACY.md) · [Report a bug](https://github.com/brunorsini/tab-navigator/issues)
 
-[![Watch the four Tab Navigator lessons](extension/media/tour-poster.jpg)](https://brunorsini.github.io/tab-navigator/extension/tour.html)
+[![Watch the four Tab Terrier lessons](extension/media/tour-poster.jpg)](https://brunorsini.github.io/tab-navigator/extension/tour.html)
 
 The narrated tour opens on first install and is available in Settings. [Watch the tour online](https://brunorsini.github.io/tab-navigator/extension/tour.html).
 
@@ -21,14 +21,14 @@ The narrated tour opens on first install and is available in Settings. [Watch th
 
 ## Install
 
-Install Tab Navigator from the [Chrome Web Store](https://chromewebstore.google.com/detail/tab-navigator/mnpjjfgmfjepgacgplefcjpanofdnmef). Chrome installs approved updates automatically. Click the version number in the popup or read [what’s new online](https://brunorsini.github.io/tab-navigator/extension/whats-new.html).
+Install Tab Terrier from the [Chrome Web Store](https://chromewebstore.google.com/detail/mnpjjfgmfjepgacgplefcjpanofdnmef). Chrome installs approved updates automatically. Click the version number in the popup or read [what’s new online](https://brunorsini.github.io/tab-navigator/extension/whats-new.html).
 
 To load a GitHub release manually in Chrome 127 or later, follow these steps.
 
-1. Download the extension ZIP (`tab-navigator-<version>.zip`) from [Releases](https://github.com/brunorsini/tab-navigator/releases/latest) and extract it into a permanent folder.
+1. Download the extension ZIP (`tab-terrier-<version>.zip`) from [Releases](https://github.com/brunorsini/tab-navigator/releases/latest) and extract it into a permanent folder.
 2. Open `chrome://extensions` and enable **Developer mode**.
 3. Choose **Load unpacked** and select the extracted folder containing `manifest.json`.
-4. Pin **Tab Navigator** from Chrome's extensions menu.
+4. Pin **Tab Terrier** from Chrome's extensions menu.
 
 Split view requires Chrome 155 or later. The GitHub release runs directly from the extracted folder. For development, load the repository's `extension/` folder.
 
@@ -51,7 +51,7 @@ Change shortcuts at `chrome://extensions/shortcuts`. Other apps or extensions ca
 
 **Your browsing data stays in Chrome.** The developer never receives your searches, browsing history, page text, or tab previews. The extension has no accounts, analytics, ads, or remote code.
 
-You choose when to include history or bookmarks in a search. Page-text search and screenshot previews are separate opt-in settings that require website access. You can exclude sites from previews. Searching or saving bookmarks requests bookmark access, and Chrome may sync them according to your settings. Tab Navigator is disabled in incognito.
+You choose when to include history or bookmarks in a search. Page-text search and screenshot previews are separate opt-in settings that require website access. You can exclude sites from previews. Searching or saving bookmarks requests bookmark access, and Chrome may sync them according to your settings. Tab Terrier is disabled in incognito.
 
 Undo reopens a saved address with its tab position and group when available. It cannot recover unsaved edits. Read about local storage, retention, and controls in the [privacy notice](PRIVACY.md).
 

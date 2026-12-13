@@ -93,14 +93,14 @@ function reloadNotice() {
       await chrome.tabs.create({ url: link.href });
       window.close();
     } catch {
-      notice('Could not open Extensions. Open chrome://extensions to reload Tab Navigator.');
+      notice('Could not open Extensions. Open chrome://extensions to reload Tab Terrier.');
     }
   });
   link.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') event.stopPropagation();
   });
   $('notice').replaceChildren(
-    document.createTextNode('Reload Tab Navigator in '),
+    document.createTextNode('Reload Tab Terrier in '),
     link,
     document.createTextNode(' to finish this update.'),
   );

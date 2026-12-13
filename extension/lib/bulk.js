@@ -414,7 +414,7 @@ export function bulkActions(api) {
       if (!draft.createdFolderId) {
         const parent = available.find((folder) => folder.monthlyArchiveParent);
         if (!parent) throw Error('Chrome’s Other bookmarks folder is unavailable.');
-        const archive = await childBookmarkFolder(api, parent.id, 'TabNavigator');
+        const archive = await childBookmarkFolder(api, parent.id, parent.archiveName);
         const folder = await childBookmarkFolder(api, archive.id, month);
         draft.folderId = folder.id;
         draft.createdFolderId = folder.id;

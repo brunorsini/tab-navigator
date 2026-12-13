@@ -61,4 +61,4 @@ jobs:
           CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
         run: |
           version=$(node -p "require('./extension/manifest.json').version")
-          node scripts/submit-store.mjs "dist/tab-navigator-${version}.zip" "$version"
+          node scripts/submit-store.mjs "dist/tab-terrier-${version}.zip" "$version"

@@ -125,7 +125,7 @@ export async function checkBookmarkChooser(context, worker, output) {
     return worker.evaluate(async (month) => {
       const [root] = await chrome.bookmarks.getTree();
       const other = root.children.find((node) => node.folderType === 'other');
-      const parents = other.children.filter((node) => !node.url && node.title === 'TabNavigator');
+      const parents = other.children.filter((node) => !node.url && node.title === 'TabTerrier');
       const folders = parents.flatMap((parent) =>
         parent.children.filter((node) => !node.url && node.title === month),
       );

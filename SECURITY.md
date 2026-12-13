@@ -10,7 +10,7 @@ Security fixes target the latest release.
 
 ## Security boundaries
 
-- Tab Navigator has no backend, telemetry, remote code, or external search service.
+- Tab Terrier has no backend, telemetry, remote code, or external search service.
 - Extension-page connections are blocked by the content security policy. User-requested navigation and Chrome's own bookmark sync remain browser functions.
 - Website and bookmark access are optional. Page scripts can send text excerpts for indexing. On-demand checks inspect form state before certain closes. The service worker accepts requests to close or bookmark tabs only from extension pages.
 - Page titles, URLs, and text excerpts are rendered as text, not HTML.

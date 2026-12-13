@@ -66,6 +66,7 @@ export async function checkRelease() {
     'Describe at least one change for users in What’s new.',
   );
   assert.equal(manifest.manifest_version, 3);
+  assert(manifest.description.length <= 132, 'Chrome limits the summary to 132 characters.');
   assert.equal(manifest.incognito, 'not_allowed');
   assert(
     !manifest.key && !manifest.oauth2 && !manifest.externally_connectable && !manifest.update_url,

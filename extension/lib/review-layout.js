@@ -3,7 +3,7 @@
 const markup = `
 <header class="review-top">
   <a class="review-brand" href="options.html"
-    ><img src="icons/256.png" alt="" />Tab Navigator</a
+    ><img src="icons/256.png" alt="" />Tab Terrier</a
   >
   <div class="tab-total" title="Open tabs across all regular windows in this Chrome profile">
     <span id="open-tab-total" role="img" aria-label="Loading tab count">—</span>

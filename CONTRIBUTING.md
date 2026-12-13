@@ -1,6 +1,6 @@
-# Contributing to Tab Navigator
+# Contributing to Tab Terrier
 
-Tab Navigator helps people find, switch, and organize browser tabs. Favor native browser APIs and keep local work bounded for people with large tab collections.
+Tab Terrier helps people find, switch, and organize browser tabs. Favor native browser APIs and keep local work bounded for people with large tab collections.
 
 ## Local setup
 

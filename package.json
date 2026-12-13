@@ -1,6 +1,6 @@
 {
-  "name": "tab-navigator",
-  "version": "1.10.13",
+  "name": "tab-terrier",
+  "version": "1.10.14",
   "private": true,
   "type": "module",
   "license": "MIT",
@@ -18,7 +18,7 @@
     "prettier": "3.10.1",
     "tldts": "7.5.4"
   },
-  "description": "Local tab search, recent-tab switching, and tab organization for Chrome.",
+  "description": "Search open tabs, history and bookmarks. Switch instantly, close duplicates and organize tabs. We never collect your browsing data.",
   "repository": {
     "type": "git",
     "url": "https://github.com/brunorsini/tab-navigator.git"

@@ -28,10 +28,10 @@ function recovery(document, location) {
   const section = document.createElement('section');
   section.className = 'startup-recovery';
   const title = document.createElement('h1');
-  title.textContent = 'Let’s reopen Tab Navigator.';
+  title.textContent = 'Let’s reopen Tab Terrier.';
   const detail = document.createElement('p');
   detail.textContent =
-    'This window could not finish opening. Try again. If it happens again, reload Tab Navigator in Chrome’s Extensions page.';
+    'This window could not finish opening. Try again. If it happens again, reload Tab Terrier in Chrome’s Extensions page.';
   const retry = document.createElement('button');
   retry.className = 'text-button';
   retry.textContent = 'Try again';

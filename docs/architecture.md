@@ -1,6 +1,6 @@
 # Architecture
 
-Tab Navigator is a Manifest V3 extension written in JavaScript, HTML, and CSS. It uses browser APIs directly. No application build step or runtime package manager is needed.
+Tab Terrier is a Manifest V3 extension written in JavaScript, HTML, and CSS. It uses browser APIs directly. No application build step or runtime package manager is needed.
 
 ## Main pieces
 

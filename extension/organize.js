@@ -7,6 +7,7 @@ import {
   starterPath,
   languageOptions,
   libraryLocation,
+  libraryName,
   folderPaths,
   suggestFolders,
   pathKey,
@@ -943,7 +944,7 @@ function updateDestination() {
   const library = destinationSelect.value === 'library';
   $('destination-new-label').hidden = library;
   $('destination-note').textContent = library
-    ? 'Pages will be filed in the suggested folders under Tab Navigator.'
+    ? 'Pages will be filed in the suggested folders.'
     : 'Each address will be saved once in the chosen folder.';
 }
 destinationSelect.onchange = updateDestination;
@@ -970,8 +971,9 @@ async function chooseDestination(entries, label, close) {
     .filter(Boolean)
     .join(' · ');
   $('destination-confirm').textContent = close ? 'Bookmark and close' : 'Bookmark';
+  const libraryTitle = folders.find((folder) => folder.libraryTitle)?.libraryTitle || libraryName;
   destinationSelect.replaceChildren(
-    new Option('Tab Navigator · suggested folders', 'library'),
+    new Option(`${libraryTitle} · suggested folders`, 'library'),
     ...folders.map(({ id, title }) => new Option(title, id)),
   );
   destinationSelect.value = folders.some((folder) => folder.id === lastFolder)

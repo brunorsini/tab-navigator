@@ -538,7 +538,7 @@ async function mountReview(host, { getContext, onRefresh, onBusy, onTabAction } 
     groups = nextGroups;
     if (!data.closeReviewVersion)
       message(
-        'The new close checks need one extension reload. In Chrome’s Extensions page, reload Tab Navigator, then reopen this view. Nothing can close here until the checks are running.',
+        'The new close checks need one extension reload. In Chrome’s Extensions page, reload Tab Terrier, then reopen this view. Nothing can close here until the checks are running.',
         true,
       );
   }
@@ -590,7 +590,7 @@ async function mountReview(host, { getContext, onRefresh, onBusy, onTabAction } 
       data.closeReviewVersion < 2 &&
       plan.some((group) => group.closeAll || group.protectedIds?.length)
     ) {
-      message('Reload Tab Navigator to activate these new close options. ', true);
+      message('Reload Tab Terrier to activate these new close options. ', true);
       const link = el('a', '', 'Open Chrome’s Extensions page');
       link.href = 'chrome://extensions/?id=' + chrome.runtime.id;
       link.target = '_blank';

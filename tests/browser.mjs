@@ -63,8 +63,8 @@ try {
       'notion.ico',
     ],
     [
-      'https://github.com/example/tab-navigator',
-      'Tab Navigator — Source code',
+      'https://github.com/example/tab-terrier',
+      'Tab Terrier — Source code',
       'A lightweight tab switcher.',
       'github.ico',
     ],
@@ -82,7 +82,7 @@ try {
     ],
     [
       'https://www.figma.com/design/relay-test',
-      'Tab Navigator / Interface — Figma',
+      'Tab Terrier / Interface — Figma',
       'Color, typography, and rhythm.',
       'figma.ico',
     ],
@@ -133,10 +133,10 @@ try {
   );
   assert.deepEqual(emptyHistory.data, []);
   check('Search opens with tabs only and never retrieves unrelated history for an empty query');
-  assert.equal(await popup.title(), 'Tab Navigator — Find your tab');
+  assert.equal(await popup.title(), 'Tab Terrier — Find your tab');
   const installedVersion = await popup.evaluate(() => chrome.runtime.getManifest().version);
   const versionLink = popup.getByRole('link', {
-    name: `What's new in Tab Navigator ${installedVersion}`,
+    name: `What's new in Tab Terrier ${installedVersion}`,
   });
   await waitFor(
     async () => (await versionLink.innerText()) === `v${installedVersion} (CWS ${storeVersion})`,
@@ -583,7 +583,7 @@ try {
   await themePopup.locator('html[data-theme="dark"]').waitFor();
   await themePopup
     .locator('main')
-    .screenshot({ path: join(output, 'navigator-opening-favicons.png') });
+    .screenshot({ path: join(output, 'terrier-opening-favicons.png') });
   const openToolbar = async () => {
     await options.evaluate(() => chrome.action.openPopup());
     return options.waitForFunction(() => {

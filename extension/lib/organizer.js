@@ -164,19 +164,27 @@ export async function suggestFolders(model, pages, catalog, signal, progress) {
   return result;
 }
 
-export async function libraryLocation(api) {
-  const [tree] = await api.bookmarks.getTree();
-  const containers = tree.children.filter((n) => !n.url && !n.unmodifiable);
+export const libraryName = 'Tab Terrier';
+
+function findLibrary(containers) {
+  if (!containers.length) return {};
   const parent =
     containers.find((n) => n.folderType === 'other') ||
     containers.find((n) => n.id === '2') ||
     containers[0];
-  if (!parent) throw Error('Chrome has no writable bookmark folder.');
   const order = [parent, ...containers.filter((n) => n !== parent)];
-  const root = order
-    .flatMap((n) => n.children || [])
-    .find((n) => !n.url && !n.unmodifiable && cleanKey(n.title) === 'tab navigator');
+  const folders = order.flatMap((n) => n.children || []).filter((n) => !n.url && !n.unmodifiable);
+  // Keep filing in the user's existing library after the extension changes name.
+  const root =
+    folders.find((n) => cleanKey(n.title) === cleanKey(libraryName)) ||
+    folders.find((n) => cleanKey(n.title) === 'tab navigator');
   return { parent, root };
+}
+export async function libraryLocation(api) {
+  const [tree] = await api.bookmarks.getTree();
+  const location = findLibrary(tree.children.filter((n) => !n.url && !n.unmodifiable));
+  if (!location.parent) throw Error('Chrome has no writable bookmark folder.');
+  return location;
 }
 export function folderPaths(root) {
   const paths = [];
@@ -196,6 +204,7 @@ export function folderPaths(root) {
 export function bookmarkFolders(tree, { lastBookmarkFolderId, lastBookmarkSavedAt = 0 } = {}) {
   const folders = [];
   const roots = (tree[0]?.children || []).filter((n) => !n.url && !n.unmodifiable);
+  const { root: library } = findLibrary(roots);
   const monthlyParent =
     roots.find((n) => n.folderType === 'other') || roots.find((n) => !n.folderType && n.id === '2');
   let latestFolder;
@@ -214,7 +223,17 @@ export function bookmarkFolders(tree, { lastBookmarkFolderId, lastBookmarkSavedA
     if (node.id !== '0') {
       const title = [parent?.title, node.title].filter(Boolean).join(' / ');
       folder = { id: node.id, title: title || 'Bookmarks' };
-      if (node === monthlyParent) folder.monthlyArchiveParent = true;
+      if (node === library) folder.libraryTitle = node.title;
+      if (node === monthlyParent) {
+        folder.monthlyArchiveParent = true;
+        const names = (node.children || [])
+          .filter((n) => !n.url && !n.unmodifiable)
+          .map((n) => n.title);
+        folder.archiveName =
+          names.includes('TabNavigator') && !names.includes('TabTerrier')
+            ? 'TabNavigator'
+            : 'TabTerrier';
+      }
       if (node.id === lastBookmarkFolderId) rememberedFolder = folder;
       folders.push(folder);
     }
@@ -265,7 +284,7 @@ export async function saveLibrary(api, entries, destination) {
   if (destination) return saveInFolder(api, entries, destination);
   const { parent, root: existing } = await libraryLocation(api);
   const root =
-    existing || (await api.bookmarks.create({ parentId: parent.id, title: 'Tab Navigator' }));
+    existing || (await api.bookmarks.create({ parentId: parent.id, title: libraryName }));
   const children = new Map(),
     verified = [],
     seenUrls = new Map();

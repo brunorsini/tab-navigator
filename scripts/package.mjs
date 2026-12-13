@@ -19,7 +19,7 @@ const { manifest, files } = await checkRelease();
 const dist = join(root, 'dist');
 await mkdir(dist, { recursive: true });
 const stage = await mkdtemp(join(dist, '.package-'));
-const name = `tab-navigator-${manifest.version}.zip`;
+const name = `tab-terrier-${manifest.version}.zip`;
 try {
   const storeManifest = { ...manifest };
   delete storeManifest.host_permissions;

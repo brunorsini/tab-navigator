@@ -118,7 +118,19 @@ test('a failed save can be retried without duplicating folders or bookmarks', as
   assert.equal(result.verified.length, 2);
   assert.equal([...nodes.values()].filter((n) => n.url).length, 2);
   assert.equal(parent.children.length, 1);
+  assert.equal(parent.children[0].title, 'Tab Terrier');
   assert.equal((await saveLibrary({ bookmarks }, pages)).added, 0);
+});
+
+test('an upgrade keeps the existing bookmark library and its saved addresses', async () => {
+  const { bookmarks, parent } = bookmarkStore();
+  const old = await bookmarks.create({ parentId: parent.id, title: 'Tab Navigator' });
+  const page = { title: 'Trip', url: 'https://example.org/trip', ids: [14], path: ['Travel'] };
+  await bookmarks.create({ parentId: old.id, title: page.title, url: page.url });
+  const result = await saveLibrary({ bookmarks }, [page]);
+  assert.equal(result.rootId, old.id);
+  assert.equal(result.added, 0);
+  assert.equal(parent.children.length, 1);
 });
 
 test('a chosen folder reuses only its direct bookmarks and can reuse a named subfolder', async () => {

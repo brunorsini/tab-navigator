@@ -57,7 +57,7 @@ let queue = Promise.resolve();
 // Every mutation goes through one queue; storage.session survives service-worker suspension.
 function serial(task) {
   const run = queue.then(task);
-  queue = run.catch((error) => console.warn('Tab Navigator:', error.message));
+  queue = run.catch((error) => console.warn('Tab Terrier:', error.message));
   return run;
 }
 async function settings() {
@@ -112,7 +112,7 @@ async function activate(id, { expectedUrl, visitingFrom } = {}) {
     chrome.tabs.query({ active: true, lastFocusedWindow: true }),
     loadState(),
   ]);
-  if (tab.incognito) throw new Error('Private tabs are not available in Tab Navigator.');
+  if (tab.incognito) throw new Error('Private tabs are not available in Tab Terrier.');
   if (
     expectedUrl &&
     (tab.url !== expectedUrl || (tab.pendingUrl && tab.pendingUrl !== expectedUrl))

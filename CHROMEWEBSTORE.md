@@ -1,20 +1,20 @@
 # Chrome Web Store listing and submission
 
-The [live Tab Navigator listing](https://chromewebstore.google.com/detail/tab-navigator/mnpjjfgmfjepgacgplefcjpanofdnmef) is the destination for every update. Its permanent item ID is `mnpjjfgmfjepgacgplefcjpanofdnmef`.
+The [live Tab Terrier listing](https://chromewebstore.google.com/detail/mnpjjfgmfjepgacgplefcjpanofdnmef) is the destination for every update. Its permanent item ID is `mnpjjfgmfjepgacgplefcjpanofdnmef`.
 
 ## Listing
 
-- Name: **Tab Navigator**
-- Version: **1.10.13**
-- Category suggestion: **Functionality & UI**
+- Name: **Tab Terrier – Navigate & Organize Tabs**
+- Version: **1.10.14**
+- Category: **Tools**
 - Language: **English**
 - Minimum Chrome version: **127**
-- Single purpose: Help people find and manage their browser tabs, including returning to a previously visited page.
-- Short description (manifest): Search open tabs, history and bookmarks. Jump to your last tab. Bookmark or close tab groups. We never collect your browsing data.
-- Homepage: https://github.com/brunorsini/tab-navigator
+- Single purpose: Help people find and manage their browser tabs, including returning to a previously visited or bookmarked page.
+- Short description (manifest): Search open tabs, history and bookmarks. Switch instantly, close duplicates and organize tabs. We never collect your browsing data.
+- Official URL and homepage: https://brunorsini.github.io/tab-navigator/
 - Support URL: https://github.com/brunorsini/tab-navigator/issues
 - Public contact email: **support@orsini.org**
-- Privacy URL: https://github.com/brunorsini/tab-navigator/blob/main/PRIVACY.md
+- Privacy URL: https://brunorsini.github.io/tab-navigator/PRIVACY
 - Price: free.
 - Remote code: **No**. All executable code is bundled.
 
@@ -26,7 +26,7 @@ When it’s time to clean up, open Organize tabs. Its tab map shows what’s ope
 
 Repeated addresses are marked. Keep one copy per page and close the extras, or review the copies to choose which ones stay. Each close has a one-minute Undo. Restoring reopens the saved address. Unsaved edits can be lost when a tab closes.
 
-Search runs on your device. Tab Navigator reads open-tab titles and addresses and uses recent tab activity to order results. History is searched only when you turn it on for a query. Two optional settings let you search loaded page text or see screenshot previews of pages you visit. Previews can include anything visible on the page. You can clear them or exclude sites in Settings. Both features ask for website access, and their data stays in Chrome. There are no accounts, ads, or analytics.
+Search runs on your device. Tab Terrier reads open-tab titles and addresses and uses recent tab activity to order results. History is searched only when you turn it on for a query. Two optional settings let you search loaded page text or see screenshot previews of pages you visit. Previews can include anything visible on the page. You can clear them or exclude sites in Settings. Both features ask for website access, and their data stays in Chrome. There are no accounts, ads, or analytics.
 
 ## Permission justifications
 
@@ -54,7 +54,7 @@ Review these descriptions against the dashboard’s current data categories and 
 
 ## Test instructions for the reviewer
 
-No sign-in or test credentials are needed. In a regular Chrome window, open `https://example.com/` in two tabs and `https://example.org/` in a third. Open Tab Navigator from the toolbar. Search for “example” and switch to one of the results. Reopen Tab Navigator, choose **Organize tabs → Duplicates**, and close one duplicated tab of example.com. Dismiss the Restore banner with **×** or let it collapse after 18 seconds. Within one minute of closing the tab, open **Recently closed** and choose **Restore** to reopen it.
+No sign-in or test credentials are needed. In a regular Chrome window, open `https://example.com/` in two tabs and `https://example.org/` in a third. Open Tab Terrier from the toolbar. Search for “example” and switch to one of the results. Reopen Tab Terrier, choose **Organize tabs → Duplicates**, and close one duplicated tab of example.com. Dismiss the Restore banner with **×** or let it collapse after 18 seconds. Within one minute of closing the tab, open **Recently closed** and choose **Restore** to reopen it.
 
 To try the map, choose **Tab map → Site** and click a site name. Choose **Bookmark** to see the optional permission request and folder picker. Save a page to a named folder and close it. Reopen the popup, turn on **Bookmarks**, search for the folder name, and press Enter to reopen the saved page.
 
@@ -82,4 +82,4 @@ Set the following repository variables under **Settings → Secrets and variable
 
 ### Submit manually
 
-Open the existing Tab Navigator item in the [Developer Dashboard](https://chrome.google.com/webstore/devconsole/). Under **Package**, upload the versioned ZIP from `dist/`. Choose **Submit for review** with automatic publication after approval. Store screenshots and promotional materials upload separately under **Store listing**. [Google’s update guide](https://developer.chrome.com/docs/webstore/update)
+Open the existing Tab Terrier item in the [Developer Dashboard](https://chrome.google.com/webstore/devconsole/). Under **Package**, upload the versioned ZIP from `dist/`. Choose **Submit for review** with automatic publication after approval. Store screenshots and promotional materials upload separately under **Store listing**. [Google’s update guide](https://developer.chrome.com/docs/webstore/update)
